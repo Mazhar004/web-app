@@ -5,7 +5,7 @@
 ## One-time setup
 
 1. In PythonAnywhere, back up the current WSGI file, Web tab settings and database. Confirm the username and domain. The examples below use the US site and `prince004.pythonanywhere.com`.
-2. Create a private folder at `~/web-app-deploy/` with a `releases/` subfolder. Create a Python 3.11+ virtual environment outside that folder and select the same Python version and virtual environment in the [Web tab](https://help.pythonanywhere.com/pages/DeployExistingDjangoProject/).
+2. Create a private folder at `~/web-app-deploy/` with a `releases/` subfolder. Choose a [system image with Python 3.12 or newer](https://help.pythonanywhere.com/pages/PythonVersions/) for Django 6.1. Create a fresh virtual environment outside that folder and select the same Python version and virtual environment in the [Web tab](https://help.pythonanywhere.com/pages/DeployExistingDjangoProject/).
 3. Create `~/web-app-deploy/.env` from [the example](../.env.example). The project's settings loader searches parent directories for this shared file. Set a unique production `SECRET_KEY`, the provider keys and the following values. Point `DB_PATH` at the existing production database if you already have one.
 
    ```dotenv
@@ -22,7 +22,7 @@
 
 ## Plan for each release
 
-1. **Build in GitHub Actions.** Use the host's Python version and Node 22. Install `requirements-dev.txt`, run `npm ci`, `npm run build:css`, `python -m pytest` and `ruff check .`. Run `python manage.py collectstatic --noinput` with `DJANGO_ENV=prod`, a temporary random `SECRET_KEY` and the target `ALLOWED_HOSTS`. Include the generated `staticfiles/staticfiles.json` manifest.
+1. **Build in GitHub Actions.** Use the host's Python version and Node.js 26 LTS. Install `requirements-dev.txt`, run `npm ci --ignore-scripts`, `npm run build:css`, `python -m pytest` and `ruff check .`. Run `python manage.py collectstatic --noinput` with `DJANGO_ENV=prod`, a temporary random `SECRET_KEY` and the target `ALLOWED_HOSTS`. Include the generated `staticfiles/staticfiles.json` manifest.
 2. **Upload to a new directory** under `~/web-app-deploy/releases/<commit-sha>/`. Send only `apps/`, `config/`, `templates/`, `assets/{dist,img,js}/`, `staticfiles/`, `manage.py` and `requirements.txt`. Exclude caches, secrets and databases. Run one deployment at a time and skip the upload if that commit is already active.
 
    Use the [PythonAnywhere API](https://help.pythonanywhere.com/pages/API/) at `https://www.pythonanywhere.com/api/v0/user/{username}` with the header `Authorization: Token <PA_API_TOKEN>`. For each file, POST a multipart field named `content` to `/files/path/home/{username}/web-app-deploy/releases/{commit-sha}/{relative-path}`. Require HTTP 200 or 201. Allow two seconds between uploads to stay below 40 requests per minute. Retry temporary failures with backoff. Leave the active release unchanged if any upload fails.

@@ -21,7 +21,7 @@ PLATFORM_TAGLINE = config(
 )
 
 # --- Core security --------------------------------------------------------
-# Required in production (see prod.py); dev.py supplies an insecure fallback.
+# Required in production. Development can generate a temporary key.
 SECRET_KEY = config("SECRET_KEY", default="")
 DEBUG = config("DEBUG", default=False, cast=bool)
 ALLOWED_HOSTS = [host for host in config("ALLOWED_HOSTS", default="", cast=Csv()) if host]

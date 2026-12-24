@@ -7,13 +7,13 @@
 # MUST be present here so the Tailwind CLI can scan them for class names;
 # otherwise the emitted assets/dist/app.css would be missing utilities.
 # =============================================================================
-FROM node:22-slim AS css
+FROM node:26-slim AS css
 
 WORKDIR /build
 
 # Cache the locked build dependencies until either manifest changes.
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 
 # Sources the CSS build needs: the stylesheet plus every tree it scans.
 COPY assets/css ./assets/css
@@ -27,7 +27,7 @@ RUN npm run build:css
 # =============================================================================
 # Stage 2 — Python runtime.
 # =============================================================================
-FROM python:3.12-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 # Predictable, container-friendly Python behaviour.
 ENV PYTHONUNBUFFERED=1 \
@@ -41,7 +41,9 @@ WORKDIR /app
 
 # Install Python deps first (cached until requirements.txt changes).
 COPY requirements.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+RUN python -m pip install --upgrade pip==26.3.1 \
+    && python -m pip install -r requirements.txt \
+    && python -m pip check
 
 # Copy only runtime code and public assets. Tailwind source stays in stage 1.
 COPY manage.py ./

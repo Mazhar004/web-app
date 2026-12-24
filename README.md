@@ -2,7 +2,7 @@
 
 > A hub for a growing collection of small, focused web apps — each does one thing well.
 
-A [Django 5.2](https://www.djangoproject.com/) platform that hosts independent "sub web apps" behind a single shared shell (navigation, theme, footer) and an auto-listing home hub. Every sub-app registers itself; the hub and nav discover it automatically, so adding a new tool never means editing a central list of cards or routes.
+A [Django 6.1](https://www.djangoproject.com/) platform that hosts independent "sub web apps" behind a single shared shell (navigation, theme, footer) and an auto-listing home hub. Every sub-app registers itself; the hub and nav discover it automatically, so adding a new tool never means editing a central list of cards or routes.
 
 Server-rendered Django templates, styled with a hand-built [Tailwind CSS v4](https://tailwindcss.com/) design system that adapts to dark and light themes from a single set of semantic tokens.
 
@@ -42,7 +42,7 @@ See [the GitHub Actions deployment guide](docs/pythonanywhere-free.md) for a rel
 
 ## Quickstart
 
-Use Python 3.11+ for Django and Node.js 20+ for the Tailwind build.
+Use Python 3.12+ for Django and Node.js 26 LTS for the Tailwind build.
 
 ```bash
 # 1. Clone and enter the project
@@ -62,7 +62,7 @@ cp -n .env.example .env
 python -c "import secrets; print(secrets.token_urlsafe(64))"
 
 # 5. Build the CSS bundle (Tailwind v4 → assets/dist/app.css)
-npm ci
+npm ci --ignore-scripts
 npm run build:css
 
 # 6. Apply migrations and run the dev server
@@ -76,7 +76,7 @@ Open <http://127.0.0.1:8000/>. The home hub lists every registered app.
 
 ### Default `.env`
 
-`.env.example` ships with `DJANGO_ENV=dev`, which selects the development settings. In dev, a SECRET_KEY is optional (an insecure fallback is supplied) and `ALLOWED_HOSTS` is permissive. The per-app API keys are blank by default, so both apps run in their "not configured" demo state until you fill them in (see [Environment variables](#environment-variables)).
+`.env.example` selects development settings with `DJANGO_ENV=dev`. In development, `ALLOWED_HOSTS` is permissive and each process generates a temporary key if `SECRET_KEY` is blank. Set a key in `.env` to keep signed sessions across restarts. Both apps show their "not configured" state until you fill in the [provider settings](#environment-variables).
 
 ---
 
@@ -96,8 +96,8 @@ docker compose up --build
 
 Open <http://127.0.0.1:8000/>.
 
-- **Stage 1 (`node:22`)** installs the locked dependencies with `npm ci`, then runs `npm run build:css` to compile `assets/dist/app.css`.
-- **Stage 2 (`python:3.12`)** installs the runtime requirements, copies the source plus the compiled CSS from stage 1, and runs as an unprivileged `appuser`.
+- **Stage 1 (`node:26`)** installs the locked dependencies with `npm ci --ignore-scripts`, then runs `npm run build:css` to compile `assets/dist/app.css`.
+- **Stage 2 (`python:3.15`)** installs the runtime requirements, copies the source plus the compiled CSS from stage 1, and runs as an unprivileged `appuser`.
 - **`docker/entrypoint.sh`** runs `migrate` and `collectstatic`, then `exec`s **gunicorn** (`config.wsgi:application`) bound to `$PORT` (default `8000`, with `$WEB_CONCURRENCY` workers).
 
 Compose sets `DJANGO_ENV=prod` and requires both `SECRET_KEY` and `ALLOWED_HOSTS`. It publishes port 8000 on loopback only. For local HTTP, Compose defaults `SECURE_SSL_REDIRECT` and `SECURE_COOKIES` to `False` so browsers can submit forms and retain WebLocate sessions.
@@ -117,7 +117,7 @@ web-app/
 │   ├── settings/
 │   │   ├── __init__.py        # Picks dev/prod from $DJANGO_ENV
 │   │   ├── base.py            # Shared settings: apps, middleware, SUBAPPS, per-app config
-│   │   ├── dev.py             # Local/CI: DEBUG, insecure SECRET_KEY fallback, disk static
+│   │   ├── dev.py             # Local/CI: DEBUG, temporary key fallback, disk static
 │   │   └── prod.py            # Hardened: HTTPS, secure cookies, HSTS, required SECRET_KEY
 │   ├── urls.py                # Mounts each sub-app under its own prefix; hub at "/"
 │   ├── wsgi.py · asgi.py
@@ -162,7 +162,7 @@ web-app/
 
 | Layer | Choice |
 | --- | --- |
-| Framework | Django 5.2 (LTS), Python 3.11+ |
+| Framework | Django 6.1, Python 3.12+ |
 | Rendering | Server-rendered Django templates |
 | Styling | Tailwind CSS v4 (CSS-first `@theme`), adaptive dark/light via `data-theme` |
 | Static files | [WhiteNoise](https://whitenoise.readthedocs.io/) — hashed assets served by the app server |
@@ -184,7 +184,7 @@ Copy `.env.example` to `.env` and fill in values. Django reads settings through 
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `DJANGO_ENV` | `dev` | Use `prod` or `production` for production settings. Other values select development settings. |
-| `SECRET_KEY` | _(empty)_ | Optional in dev (insecure fallback used). **Required in prod** — boot fails if unset. Generate with `python -c "import secrets; print(secrets.token_urlsafe(64))"`. |
+| `SECRET_KEY` | _(empty)_ | Optional in development. **Required in production.** Generate with `python -c "import secrets; print(secrets.token_urlsafe(64))"`. |
 | `DEBUG` | `False` | Forced `True` in dev, `False` in prod regardless of this value. |
 | `ALLOWED_HOSTS` | _(empty)_ | Comma-separated hostnames. Dev permits all hosts. **Required in prod.** |
 | `PLATFORM_NAME` | `Mazhar · Apps` | Brand shown in nav, footer, titles. |

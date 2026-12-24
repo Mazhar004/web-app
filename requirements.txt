@@ -1,11 +1,15 @@
-# Stay on the Django 5.2 LTS line and include its security updates.
-Django>=5.2.20,<5.3
-requests>=2.34.2
-python-decouple>=3.8
-whitenoise>=6.7
-gunicorn>=23.0
+# Runtime dependencies (Python 3.12+).
+Django==6.1.4
+requests==2.34.2
+python-decouple==3.8
+whitenoise==6.12.0
+gunicorn==27.0.1
 
-# Security floors for transitive dependencies of Django and requests.
-sqlparse>=0.6.1
-certifi>=2026.10.18
-urllib3>=2.8.0
+# Pin the full dependency tree used by Docker and PythonAnywhere.
+asgiref==3.14.0
+sqlparse==0.6.1
+tzdata==2026.6 ; sys_platform == "win32"
+certifi==2026.11.20
+charset-normalizer==3.5.3
+idna==3.22
+urllib3==2.8.1

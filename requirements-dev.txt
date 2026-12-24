@@ -1,7 +1,15 @@
 # Development + CI dependencies (installs runtime too).
 -r requirements.txt
 
-pytest>=8.3
-pytest-django>=4.9
-responses>=0.25
-ruff>=0.6
+pytest==9.2.0
+pytest-django==4.14.0
+responses==0.26.3
+ruff==0.17.8
+
+# Transitive dependencies of the test tools.
+colorama==0.4.6 ; sys_platform == "win32"
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.1
+PyYAML==6.0.5

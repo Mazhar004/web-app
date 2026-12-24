@@ -56,8 +56,8 @@ else:
   middleware, templates, the `SUBAPPS` list, the database, static-file storage,
   the shared `HTTP_TIMEOUT`, and the per-sub-app service config dicts
   (`WEBLOCATE`, `SIMILAR`). No secrets, no environment assumptions.
-- **`dev.py`** — `DEBUG = True`, permissive `ALLOWED_HOSTS = ["*"]`, an insecure
-  `SECRET_KEY` fallback so the app boots with no `.env`, console email backend,
+- **`dev.py`** — `DEBUG = True`, permissive `ALLOWED_HOSTS = ["*"]`, a random
+  per-process `SECRET_KEY` if none is configured, console email backend,
   and WhiteNoise configured to serve assets straight from disk (no manifest,
   no `collectstatic` needed) with autorefresh.
 - **`prod.py`** — `DEBUG = False` and **fail-fast**: it raises
@@ -360,7 +360,7 @@ server or CDN required.
 - Django collects `assets/dist/`, `assets/img/` and `assets/js/` into
   `staticfiles/` with their existing URL prefixes. The source stylesheet in
   `assets/css/` uses a Tailwind import that only the Node build can resolve.
-  Run `npm ci` and `npm run build:css` before `collectstatic`.
+  Run `npm ci --ignore-scripts` and `npm run build:css` before `collectstatic`.
 - **Prod:** `CompressedManifestStaticFilesStorage` — `collectstatic` produces
   hashed, compressed filenames for far-future caching.
 - **Dev:** overridden to `CompressedStaticFilesStorage` with
