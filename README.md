@@ -36,9 +36,11 @@ Each app degrades gracefully: if its upstream API credentials are absent, it ren
 
 ---
 
-## PythonAnywhere Free
+## Pull request checks and PythonAnywhere Free
 
-See [the GitHub Actions deployment guide](docs/pythonanywhere-free.md) for a release plan using a GitHub environment secret. Set `SIMILAR_USE_THREADS=False` on PythonAnywhere. Local Docker keeps parallel lookups enabled. This repository has no active deployment workflow.
+[GitHub Actions](.github/workflows/ci-deploy.yml) runs the test matrix, security scans, Docker checks and a release build for pull requests. After a PR merges into `master`, the workflow verifies the merged commit and deploys it to PythonAnywhere Free. Direct pushes skip deployment.
+
+Complete the [one-time production setup](docs/pythonanywhere-free.md) before the first merge. It covers Python 3.13, the WSGI loader, the `production` environment, secrets, health checks and rollback.
 
 ## Quickstart
 

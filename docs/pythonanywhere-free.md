@@ -1,62 +1,61 @@
-# Deploying to PythonAnywhere Free with GitHub Actions
+# Automatic deployment to PythonAnywhere Free
 
-**Setup guide only.** No workflow is enabled. Start with a manual deployment from `master` after the reviewed rebuild has merged. Once that works, a workflow can deploy subsequent pushes to `master` after the checks pass.
+The [CI and deployment workflow](../.github/workflows/ci-deploy.yml) checks every pull request and every push to `master`. Only a successful run for a **merged PR at the current tip of master** can publish. A direct push runs the checks and skips deployment. The workflow never creates or merges a PR.
 
-## One-time setup
+## Before the first merge
 
-1. In PythonAnywhere, back up the current WSGI file, Web tab settings and database. Confirm the username and domain. The examples below use the US site and `prince004.pythonanywhere.com`.
-2. Create a private folder at `~/web-app-deploy/` with a `releases/` subfolder. Choose a [system image with Python 3.12 or newer](https://help.pythonanywhere.com/pages/PythonVersions/) for Django 6.1. Create a fresh virtual environment outside that folder and select the same Python version and virtual environment in the [Web tab](https://help.pythonanywhere.com/pages/DeployExistingDjangoProject/).
-3. Create `~/web-app-deploy/.env` from [the example](../.env.example). The project's settings loader searches parent directories for this shared file. Set a unique production `SECRET_KEY`, the provider keys and the following values. Point `DB_PATH` at the existing production database if you already have one.
+### Prepare the PythonAnywhere site
 
-   ```dotenv
-   DJANGO_ENV=prod
-   ALLOWED_HOSTS=prince004.pythonanywhere.com
-   DB_PATH=/home/prince004/web-app-deploy/db.sqlite3
-   SIMILAR_USE_THREADS=False
-   WEBLOCATE_LOCAL_SELF_LOOKUP=False
-   ```
+1. Back up the current Web tab settings, WSGI file and database. Confirm the account name and domain. The examples here use the US site `prince004.pythonanywhere.com`.
+2. On the [Web tab](https://www.pythonanywhere.com/user/prince004/webapps/), use a **manual configuration** web app on **Python 3.13**. Choose a [system image that supports Python 3.13](https://help.pythonanywhere.com/pages/PythonVersions/) if necessary. Clear any old virtualenv and `/static/` mapping for this app. The release contains its own dependencies and WhiteNoise serves the compiled assets.
+3. Reserve a private directory at `~/web-app-deploy/`. The workflow creates missing directories. The loader uses `~/web-app-deploy/db.sqlite3` for every release. To keep existing users or sessions, put a consistent backup of the existing SQLite database there before the first deployment. Otherwise Django initializes a new database. Never map this directory to a public URL.
+4. Under **Web → WSGI configuration file**, replace the starter code with the complete contents of [deploy/pythonanywhere_wsgi.py](../deploy/pythonanywhere_wsgi.py). Save it once. The loader needs its first uploaded release before it can serve requests. Schedule the initial cutover accordingly and let Actions perform the first reload. Update the hosted loader manually if this bootstrap file changes in the future.
+5. Generate an [API token](https://www.pythonanywhere.com/account/#api_token). It grants access to the hosting account. Keep it separate from the app configuration.
 
-   Keep Similar in its bounded sequential mode because [PythonAnywhere web apps do not support threads](https://help.pythonanywhere.com/pages/AsyncInWebApps/). The [free account allowlist](https://www.pythonanywhere.com/whitelist/) currently includes all four provider hosts. Verify both searches on the deployed site.
+### Configure GitHub
 
-4. Generate a PythonAnywhere token under **Account → API Token**. In GitHub, create a [production environment](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) restricted to `master`. Add the token as the [environment secret](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) `PA_API_TOKEN`. Add variables `PA_USERNAME=prince004` and `PA_DOMAIN=prince004.pythonanywhere.com`. Keep the token out of logs and expose it only to the deployment step.
+Create a [GitHub environment](https://github.com/Mazhar004/web-app/settings/environments) named **production**. Restrict deployment branches to `master` and leave required reviewers off for unattended releases. Add the following environment secrets and variables. If environment secrets and branch policies are unavailable on your plan, check [GitHub's plan requirements](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) before using production credentials.
 
-## Plan for each release
+| Kind | Name | Value |
+| --- | --- | --- |
+| Secret | `PA_API_TOKEN` | Raw token from the PythonAnywhere account, without a prefix |
+| Secret | `PA_APP_ENV` | Multiline Django configuration, described below |
+| Variable | `PA_USERNAME` | PythonAnywhere username, e.g. `prince004` |
+| Variable | `PA_DOMAIN` | Optional US hostname, defaults to `prince004.pythonanywhere.com` for this username. For an EU account set `prince004.eu.pythonanywhere.com`. Omit the scheme and trailing slash. |
 
-1. **Build in GitHub Actions.** Use the host's Python version and Node.js 26 LTS. Install `requirements-dev.txt`, run `npm ci --ignore-scripts`, `npm run build:css`, `python -m pytest` and `ruff check .`. Run `python manage.py collectstatic --noinput` with `DJANGO_ENV=prod`, a temporary random `SECRET_KEY` and the target `ALLOWED_HOSTS`. Include the generated `staticfiles/staticfiles.json` manifest.
-2. **Upload to a new directory** under `~/web-app-deploy/releases/<commit-sha>/`. Send only `apps/`, `config/`, `templates/`, `assets/{dist,img,js}/`, `staticfiles/`, `manage.py` and `requirements.txt`. Exclude caches, secrets and databases. Run one deployment at a time and skip the upload if that commit is already active.
+For **PA_APP_ENV**, start from the following lines. Fill every empty value in GitHub's secret editor. Use a strong, stable production Django key. To generate one locally, run `python -c "import secrets; print(secrets.token_urlsafe(64))"`. Each provider needs its original key and URL. Keep the hosting token out of this secret.
 
-   Use the [PythonAnywhere API](https://help.pythonanywhere.com/pages/API/) at `https://www.pythonanywhere.com/api/v0/user/{username}` with the header `Authorization: Token <PA_API_TOKEN>`. For each file, POST a multipart field named `content` to `/files/path/home/{username}/web-app-deploy/releases/{commit-sha}/{relative-path}`. Require HTTP 200 or 201. Allow two seconds between uploads to stay below 40 requests per minute. Retry temporary failures with backoff. Leave the active release unchanged if any upload fails.
+```dotenv
+SECRET_KEY=
+WEBLOCATE_IP_API_URL=https://api.ipgeolocation.io/v3/ipgeo
+WEBLOCATE_IP_API_KEY=
+WEBLOCATE_GEOCODE_API_URL=https://api.opencagedata.com/geocode/v1/json
+WEBLOCATE_GEOCODE_API_KEY=
+SIMILAR_TASTE_API_URL=https://tastedive.com/api/similar
+SIMILAR_TASTE_API_KEY=
+SIMILAR_OMDB_API_URL=https://www.omdbapi.com/
+SIMILAR_OMDB_API_KEY=
+```
 
-3. **Pause before activation for the first deployment and whenever dependencies or migrations change.** In a PythonAnywhere Bash console, activate the site's virtual environment and change to the new release directory. Back up the database before migrations. Run each command only after the preceding one succeeds.
+GitHub makes the two secrets available only to the final upload step in this workflow. The publisher uploads `PA_APP_ENV` separately as the selected release's private `.env`. The token stays with the API client. The WSGI loader enforces production settings, the site hostname, secure cookies, HTTPS, a shared database and sequential lookups for [PythonAnywhere's single worker](https://help.pythonanywhere.com/pages/AsyncInWebApps/).
 
-   ```bash
-   python -m pip install -r requirements.txt
-   python manage.py check --deploy
-   python manage.py migrate --noinput
-   ```
+## What runs on GitHub
 
-   The reload API only loads files already on disk. It cannot run these commands.
+- The test matrix runs pytest twice on each of Python 3.12, 3.13, 3.14 and 3.15, with threaded and sequential searches. It checks Django settings, migrations and dependencies. The existing tests mock the provider APIs.
+- The security job runs actionlint, Gitleaks on the checked-out source, npm audits, pip-audit, OSV on all locked releases, Ruff, Bandit, JavaScript syntax checks and Django deployment checks.
+- The Docker job builds the production image, audits the installed Python packages, runs migrations and requests the home, WebLocate, Similar and admin login pages.
+- The packaging step builds Tailwind CSS, collects static files, bundles the app with Linux Python 3.13 dependencies and boots the WSGI loader in a temporary home with an isolated database and temporary credentials.
 
-4. **Activate the verified release.** Save the previous commit ID. Upload the new full commit ID as plain text to `~/web-app-deploy/active-release` using the same file API. On the first deployment, configure the Web tab's WSGI file to read this selector. Let this project's WhiteNoise middleware serve `/static/` by removing any outdated mapping for that URL.
+To block merges on failed checks, require the four **Django tests** checks, **Security, quality and release package** and **Docker production checks** in the branch rules for `master`. The deployment job already depends on their success.
 
-   ```python
-   import os
-   import re
-   import sys
-   from pathlib import Path
+## Release and recovery
 
-   root = Path.home() / "web-app-deploy"
-   revision = (root / "active-release").read_text().strip()
-   if not re.fullmatch(r"[0-9a-f]{40}", revision):
-       raise RuntimeError("Invalid release ID")
-   sys.path.insert(0, str(root / "releases" / revision))
-   os.environ["DJANGO_SETTINGS_MODULE"] = "config.settings"
-   os.environ["DJANGO_ENV"] = "prod"
-   from config.wsgi import application
-   ```
+After a merge, Actions rebuilds and checks the actual `master` commit. It confirms the associated PR and branch tip, verifies the downloaded artifact and serializes production deployments. The [PythonAnywhere API](https://help.pythonanywhere.com/pages/API/) uploads the ZIP and configuration to the inactive slot (`blue` or `green`), saves the previous selector, switches `active.json` and reloads the web app. This works without SSH, a running console or scheduled tasks.
 
-5. **Reload and verify.** POST to `/webapps/{domain}/reload/` under the same API base. Check `/`, `/weblocate/`, `/similar/` and the linked stylesheet over HTTPS after startup.
+On startup, the WSGI loader verifies and extracts a changed archive, runs Django migrations and marks the extracted release ready. Actions then requests the home page, WebLocate, Similar and the linked CSS over HTTPS. Each response must show the expected commit in `X-App-Revision`. Verify a real lookup in each app after first setup or key rotation because the free plan's [outbound allowlist](https://www.pythonanywhere.com/whitelist/) can change.
 
-## Rollback and upkeep
+If activation or a health check fails, the publisher attempts to restore and verify the previous managed release. **Database migrations are not reversed.** Use backward-compatible migrations and back up SQLite before schema changes. On a first deployment there is no previous managed release. Restore your original WSGI settings and database backup if needed.
 
-Restore the previous ID in `active-release` and reload. On the first deployment, restore the original WSGI and Web tab settings instead. A code rollback leaves dependencies and database changes in place, so check compatibility before switching back. Keep the previous working release within the [free plan's 512 MiB disk limit](https://help.pythonanywhere.com/pages/FreeAccountsFeatures/) and renew the web app before its monthly expiry.
+- For manual code rollback, copy `~/web-app-deploy/previous.json` over `active.json` and reload from the Web tab. This also restores that slot's configuration. Rotate any compromised credentials before doing so.
+- After correcting configuration, rerun the latest merged commit's workflow. If the three-day artifact has expired, choose **Re-run all jobs** to rebuild it. A newer commit supersedes an older run.
+- Check the [Actions logs](https://github.com/Mazhar004/web-app/actions) and the PythonAnywhere Web tab's error log for failures. Check available storage and renew the web app before its monthly expiry. The [free account](https://help.pythonanywhere.com/pages/FreeAccountsFeatures/) includes 512 MiB for all files. Allow room for both release slots and temporary extraction.
