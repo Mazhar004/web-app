@@ -1,51 +1,48 @@
-{% extends 'similar/base.html' %} 
-{% load static %} 
-{% block content%}
-<div class="content">
-	<div class="row justify-content-center">
-		<div class="col-md-8">
-			<div class="alert alert-danger text-center" role="alert">Enter<a href="#" class="alert-link"> Movie/TV Series Name </a> to Find <a href="#" class="alert-link">
-                    Similar Movie/TV Series! </a>
-			</div>
-		</div>
-	</div>
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Similar · Movie and TV recommendations · {{ platform_name }}{% endblock %}
+{% block meta_description %}Get movie and TV recommendations based on a title you love. Compare IMDb ratings, release dates and trailers.{% endblock %}
+
+{% block content %}
+<div class="container-app tool-page">
+  {% include "components/tool.html" with field_id="search" %}
+
+  <section data-output aria-label="Recommendations">
+    {% if result.ok %}
+      {% include "similar/_results.html" %}
+    {% elif result or not configured %}
+      <div class="card state {% if result.error %}state-error{% endif %}">
+        <span class="state-icon">
+          {% if result.error %}{% include "components/icon.html" with name="alert" class="size-6" %}
+          {% else %}{% include "components/icon.html" with name="film" class="size-6" %}{% endif %}
+        </span>
+        {% if not configured %}
+          <h2 class="text-2xl font-bold">Recommendations are unavailable</h2>
+          <p class="text-muted">The movie and TV services haven’t been connected yet.</p>
+        {% elif result.error %}
+          <h2 class="text-2xl font-bold">We couldn’t load recommendations</h2>
+          <p class="text-muted">{{ result.error }}</p>
+          <button type="button" class="btn btn-primary" data-example="{{ result.query }}">Try again</button>
+        {% else %}
+          <h2 class="text-2xl font-bold">No matches found</h2>
+          <p class="text-muted">Check the spelling of “{{ result.query }}” or try another title.</p>
+          <a class="btn btn-soft" href="#search">Edit search</a>
+        {% endif %}
+      </div>
+    {% else %}
+      <h2 class="section-title">Try a title</h2>
+      <div class="examples">
+        {% include "components/example.html" with title="Inception" subtitle="Movie · Sci-fi" icon="film" %}
+        {% include "components/example.html" with title="Breaking Bad" subtitle="Series · Crime" icon="tv" %}
+        {% include "components/example.html" with title="The Dark Knight" subtitle="Movie · Action" icon="film" %}
+        {% include "components/example.html" with title="Stranger Things" subtitle="Series · Mystery" icon="tv" %}
+        {% include "components/example.html" with title="Parasite" subtitle="Movie · Thriller" icon="film" %}
+        {% include "components/example.html" with title="Interstellar" subtitle="Movie · Sci-fi" icon="film" %}
+      </div>
+    {% endif %}
+  </section>
 </div>
-<br>
-{% if data %}
-<div class="content">
-	<div class="row">
-    {% for i,j in data.items %}
-		<div class="col-sm-4">
-			<div class="card">
-				<div class="card-header card-header-success">
-					<h4 class="card-title ">{{ i }} {{ j.Year }}
-                        <a href="{{ j.Link }}" target="_blank" class="btn btn-danger btn-sm float-right">Trailer</a>
-                    </h4>
-				</div>
-				<div class="row">
-					<div class="card-body col-sm-6 col-md-6">{% if j.Poster == "N/A" %}
-						<img class="card-img-top" src="{% static 'img/similar/image_not.jpg' %}" alt="Image Not Found" />{% else %}
-						<img class="card-img-top" src="{{ j.Poster }}" alt="Image Can not be displayed" />{% endif %}</div>
-					<div class="card-body col-sm-6 col-md-6 ">
-						<img src=" {% static 'img/similar/imdb.svg' %}" width="35px" height="35px" />
-						<button class="btn btn-success btn-sm">{{ j.imdbRating }}</button> <span class="badge badge-danger">{{ j.imdbVotes|floatformat:-1 }}K Votes</span>
-						<br>{% if j.Type == 'movie' %}
-						<img src="{% static 'img/similar/Rotten.svg' %}" width="35px" height="35px" />{% if j.Rotten_Tomatoes %}
-						<button class="btn btn-success btn-sm">{{ j.Rotten_Tomatoes }}</button>{% else %}
-						<button class="btn btn-success btn-sm">N/A</button>{% endif %}
-						<h4 class="card-title">Box Office:</h4>
-						{% if j.BoxOffice == "N/A" %}
-						<button class="btn btn-success btn-sm">N/A</button>{% else %}
-						<button class="btn btn-success btn-sm">$ {{ j.BoxOffice|floatformat:-2 }}M</button>{% endif %} {% else %}
-						<h4 class="card-title">Total Seasons:</h4>
-						<button class="btn btn-success btn-sm">{{ j.Total_Season }}</button>{% endif %}</div>
-				</div>
-				<div class="col-sm-12 p-2">{% for x in j.Genre %}
-					<button type="button" class="btn btn-danger btn-sm">{{x}}</button>{% endfor %}</div>
-			</div>
-		</div>
-        {% endfor %}
-    </div>
-</div>
-{% endif %} 
 {% endblock %}
+
+{% block extra_js %}{% if result.ok %}<script src="{% static 'js/similar.js' %}" defer></script>{% endif %}{% endblock %}

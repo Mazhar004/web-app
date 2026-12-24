@@ -1,0 +1,159 @@
+{% if not configured %}
+  {# ---- Live demo not configured (keys absent). Info, not error. ---- #}
+  <div class="surface reveal p-2 sm:p-4">
+    <div class="state">
+      <span class="state-icon">{% include "components/icon.html" with name="info" class="size-6" %}</span>
+      <div class="space-y-1.5 max-w-md">
+        <p class="text-text font-display font-semibold text-lg">Location lookups are unavailable</p>
+        <p class="text-sm text-muted leading-relaxed">
+          The geolocation service hasn’t been connected yet.
+        </p>
+      </div>
+      <a href="https://github.com/Mazhar004" target="_blank" rel="noopener" class="btn btn-soft btn-sm mt-1">
+        {% include "components/icon.html" with name="github" class="size-4" %}
+        View the source
+      </a>
+    </div>
+  </div>
+
+{% elif result.error %}
+  {# ---- Lookup failed — surface the friendly message and let them retry. ---- #}
+  <div class="surface state-error reveal p-2 sm:p-4">
+    <div class="state">
+      <span class="state-icon">{% include "components/icon.html" with name="alert" class="size-6" %}</span>
+      <div class="space-y-1.5 max-w-md">
+        <p class="text-text font-display font-semibold text-lg">We couldn’t locate that</p>
+        <p class="text-sm text-muted leading-relaxed">{{ result.error }}</p>
+        {% if result.query %}
+          <p class="text-xs text-faint">
+            Searched for <span class="font-mono text-muted">{{ result.query }}</span>
+          </p>
+        {% endif %}
+      </div>
+      <a href="#weblocate-input" class="btn btn-soft btn-sm mt-1">
+        {% include "components/icon.html" with name="search" class="size-4" %}
+        Try another address
+      </a>
+    </div>
+  </div>
+
+{% elif result.ok %}
+  {# ---- Success — resolved location report. ---- #}
+  <article class="card reveal overflow-hidden location-report" aria-label="Location result for {{ result.query }}">
+
+    {# The field labels with spaces need item iteration in Django templates. #}
+    <header class="border-b border-border p-5 sm:p-6">
+      <div class="flex items-start flex-wrap gap-3">
+        <span class="grid place-items-center size-12 rounded-2xl shrink-0"
+              style="color: var(--accent); background: color-mix(in oklab, var(--accent) 14%, transparent); border: 1px solid color-mix(in oklab, var(--accent) 28%, transparent);">
+          {% include "components/icon.html" with name="map-pin" class="size-6" %}
+        </span>
+        <div class="min-w-0 flex-1 basis-36">
+          <p class="text-xs uppercase tracking-wider text-faint font-medium">Resolved target</p>
+          <h2 class="mt-0.5 font-display font-bold text-xl sm:text-2xl text-text wrap-anywhere">{{ result.query }}</h2>
+          {% if "City" in result.fields or "Country" in result.fields %}
+            {# "City, Country" subtitle, assembled from the two labelled values. #}
+            <p class="mt-1.5 flex items-center gap-1.5 text-sm font-semibold" style="color: var(--accent);">
+              {% include "components/icon.html" with name="globe" class="size-4 shrink-0" %}
+              <span class="wrap-anywhere">{% for label, value in result.fields.items %}{% if label == "City" %}{{ value }}{% endif %}{% endfor %}{% if "City" in result.fields and "Country" in result.fields %}, {% endif %}{% for label, value in result.fields.items %}{% if label == "Country" %}{{ value }}{% endif %}{% endfor %}</span>
+            </p>
+          {% endif %}
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          {% for label, value in result.fields.items %}{% if label == "IP Address" %}
+          <button type="button" data-copy-ip="{{ value }}" hidden class="btn btn-soft btn-sm">
+            {% include "components/icon.html" with name="copy" class="size-4" %}
+            <span aria-live="polite">Copy IP</span>
+          </button>
+          {% endif %}{% endfor %}
+          <a href="{% url 'weblocate:pdf' %}?report={{ report_id }}" class="btn btn-accent btn-sm">
+            {% include "components/icon.html" with name="download" class="size-4" %}
+            Save as PDF
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <div class="p-5 sm:p-6 grid gap-6 md:gap-12 md:grid-cols-2">
+
+      <div class="grid gap-4 content-start">
+        {# Network group: IP Address / ISP / Organization #}
+        {% if "IP Address" in result.fields or "ISP" in result.fields or "Organization" in result.fields %}
+          <section aria-labelledby="grp-network">
+            <h3 id="grp-network" class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+              {% include "components/icon.html" with name="server" class="size-4" %}
+              Network
+            </h3>
+            <dl class="mt-2">
+              {% for label, value in result.fields.items %}
+                {% if label == "IP Address" or label == "ISP" or label == "Organization" %}
+                  <div class="kv">
+                    <dt class="kv-label">{{ label }}</dt>
+                    {% if label == "IP Address" %}
+                      <dd class="kv-value font-mono">{{ value }}</dd>
+                    {% else %}
+                      <dd class="kv-value">{{ value }}</dd>
+                    {% endif %}
+                  </div>
+                {% endif %}
+              {% endfor %}
+            </dl>
+          </section>
+        {% endif %}
+
+        {# Local time #}
+        {% for label, value in result.fields.items %}{% if label == "Time" %}
+          <section class="border-t pt-4" aria-labelledby="grp-time">
+            <h3 id="grp-time" class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+              {% include "components/icon.html" with name="clock" class="size-4" %}
+              Local time
+            </h3>
+            <p class="mt-2 text-sm font-medium text-text">{{ value }}</p>
+          </section>
+        {% endif %}{% endfor %}
+        {# Optional approximate address #}
+        {% for label, value in result.fields.items %}{% if label == "Full Address" %}
+          <section class="border-t pt-4" aria-labelledby="grp-address">
+            <h3 id="grp-address" class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+              {% include "components/icon.html" with name="compass" class="size-4" %}
+              Full address
+            </h3>
+            <p class="mt-2 text-sm text-text leading-relaxed">{{ value }}</p>
+          </section>
+        {% endif %}{% endfor %}
+
+      </div>
+      {# Location group: City / Area / Country / Continent / Latitude / Longitude #}
+      {% if "City" in result.fields or "Area" in result.fields or "Country" in result.fields or "Continent" in result.fields or "Latitude" in result.fields or "Longitude" in result.fields %}
+        <section aria-labelledby="grp-location">
+          <h3 id="grp-location" class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
+            {% include "components/icon.html" with name="map-pin" class="size-4" %}
+            Location
+          </h3>
+          <dl class="mt-2">
+            {% for label, value in result.fields.items %}
+              {% if label == "City" or label == "Area" or label == "Country" or label == "Continent" or label == "Latitude" or label == "Longitude" %}
+                <div class="kv">
+                  <dt class="kv-label">{{ label }}</dt>
+                  {% if label == "Latitude" or label == "Longitude" %}
+                    <dd class="kv-value font-mono">{{ value }}</dd>
+                  {% else %}
+                    <dd class="kv-value">{{ value }}</dd>
+                  {% endif %}
+                </div>
+              {% endif %}
+            {% endfor %}
+          </dl>
+        </section>
+      {% endif %}
+
+    </div>
+
+    <footer class="border-t px-5 sm:px-6 py-4">
+      <p class="text-sm text-muted flex items-center gap-2">
+        {% include "components/icon.html" with name="info" class="size-4 shrink-0" %}
+        This is the network’s approximate location. The street address may differ from the server’s actual location.
+      </p>
+    </footer>
+  </article>
+{% endif %}

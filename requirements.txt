@@ -1,4 +1,11 @@
-wheel
-requests
-python-decouple
-Django~=2.2.3
+# Stay on the Django 5.2 LTS line and include its security updates.
+Django>=5.2.20,<5.3
+requests>=2.34.2
+python-decouple>=3.8
+whitenoise>=6.7
+gunicorn>=23.0
+
+# Security floors for transitive dependencies of Django and requests.
+sqlparse>=0.6.1
+certifi>=2026.10.18
+urllib3>=2.8.0

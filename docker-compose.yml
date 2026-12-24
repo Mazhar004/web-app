@@ -1,0 +1,44 @@
+# Local / single-host run of the platform image.
+#
+# Required runtime env (set in .env — never commit real values):
+#   SECRET_KEY      Django secret. Generate with:
+#                     python -c "import secrets; print(secrets.token_urlsafe(64))"
+#   ALLOWED_HOSTS   Comma-separated hostnames, e.g. example.com,www.example.com
+#
+# Recommended / optional runtime env:
+#   CSRF_TRUSTED_ORIGINS   For trusted cross-origin requests, e.g. https://example.com
+#   SECURE_SSL_REDIRECT    Set True when a TLS proxy terminates HTTPS.
+#   SECURE_COOKIES         Defaults to the redirect setting in local Compose.
+#   PLATFORM_NAME, PLATFORM_TAGLINE, TIME_ZONE
+#   Per sub-app keys: WEBLOCATE_* and SIMILAR_* (blank => friendly "not configured" state)
+#
+# DJANGO_ENV=prod selects config/settings/prod.py, which REQUIRES SECRET_KEY and
+# ALLOWED_HOSTS and will refuse to boot without them.
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: web-app-platform:latest
+    env_file:
+      - .env
+    environment:
+      # Force production settings regardless of what .env carries.
+      DJANGO_ENV: prod
+      PORT: "8000"
+      # Allow POST forms and session-backed exports over loopback HTTP.
+      SECURE_SSL_REDIRECT: "${SECURE_SSL_REDIRECT:-False}"
+      SECURE_COOKIES: "${SECURE_COOKIES:-${SECURE_SSL_REDIRECT:-False}}"
+      # Direct loopback clients reach Gunicorn through Docker's private gateway.
+      WEBLOCATE_LOCAL_SELF_LOOKUP: "${WEBLOCATE_LOCAL_SELF_LOOKUP:-True}"
+      # Persist the SQLite database on a named volume (survives image rebuilds).
+      DB_PATH: /data/db.sqlite3
+    volumes:
+      - dbdata:/data
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+
+volumes:
+  dbdata:

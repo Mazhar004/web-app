@@ -1,0 +1,14 @@
+{
+  "name": "web-app-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Build pipeline for the platform's Tailwind v4 design system.",
+  "scripts": {
+    "build:css": "tailwindcss -i ./assets/css/app.css -o ./assets/dist/app.css --minify",
+    "watch:css": "tailwindcss -i ./assets/css/app.css -o ./assets/dist/app.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.0",
+    "tailwindcss": "^4.1.0"
+  }
+}

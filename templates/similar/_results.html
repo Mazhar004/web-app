@@ -1,0 +1,46 @@
+<div data-similar-results>
+  <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
+    <h2 class="font-display text-2xl sm:text-3xl font-bold leading-tight text-text wrap-anywhere md:text-4xl">
+      Similar to <span class="text-accent">{{ result.query }}</span>
+    </h2>
+    <p class="font-mono text-xs sm:text-sm text-muted" role="status" aria-atomic="true" data-result-count>
+      {{ result.items|length }} title{{ result.items|length|pluralize }}
+    </p>
+  </div>
+
+  {# Without JavaScript, all results remain visible in their original IMDb order. #}
+  <div hidden data-result-controls class="mt-4 flex flex-wrap items-center justify-between gap-3">
+    <div class="similar-filters w-full sm:w-auto"
+         role="group" aria-label="Filter by type">
+      <button type="button" class="chip is-active flex-1"
+              data-filter="all" aria-controls="similar-list" aria-pressed="true">
+        All <span data-count></span>
+      </button>
+      <button type="button" class="chip flex-1 disabled:cursor-not-allowed disabled:opacity-60"
+              data-filter="movie" aria-controls="similar-list" aria-pressed="false">
+        Movies <span data-count></span>
+      </button>
+      <button type="button" class="chip flex-1 disabled:cursor-not-allowed disabled:opacity-60"
+              data-filter="series" aria-controls="similar-list" aria-pressed="false">
+        Series <span data-count></span>
+      </button>
+    </div>
+    <div class="flex w-full items-center gap-3 sm:w-auto">
+      <label for="similar-sort" class="shrink-0 text-sm font-medium text-muted">Sort by</label>
+      <select id="similar-sort" class="similar-sort input min-w-0 cursor-pointer text-sm sm:w-auto"
+              aria-controls="similar-list">
+        <option value="rating">Highest rated</option>
+        <option value="votes">Most votes</option>
+        <option value="year">Newest</option>
+      </select>
+    </div>
+  </div>
+
+  <div id="similar-list" class="similar-grid mt-6 grid gap-4 md:grid-cols-2 md:gap-5">
+    {% for item in result.items %}
+      {% include "similar/_card.html" with item=item card_id=forloop.counter only %}
+    {% endfor %}
+  </div>
+
+  <p class="mt-6 text-sm text-muted">Recommendations from TasteDive · Ratings and details from OMDb</p>
+</div>

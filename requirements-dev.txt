@@ -1,0 +1,7 @@
+# Development + CI dependencies (installs runtime too).
+-r requirements.txt
+
+pytest>=8.3
+pytest-django>=4.9
+responses>=0.25
+ruff>=0.6
