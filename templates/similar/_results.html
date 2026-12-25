@@ -1,12 +1,17 @@
 <div data-similar-results>
   <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
     <h2 class="font-display text-2xl sm:text-3xl font-bold leading-tight text-text wrap-anywhere md:text-4xl">
-      Similar to <span class="text-accent">{{ result.query }}</span>
+      {% if result.genre_match %}Genre matches for{% else %}Similar to{% endif %}
+      <span class="text-accent">{{ result.genre_match|default:result.query }}</span>
     </h2>
     <p class="font-mono text-xs sm:text-sm text-muted" role="status" aria-atomic="true" data-result-count>
       {{ result.items|length }} title{{ result.items|length|pluralize }}
     </p>
   </div>
+
+  {% if result.genre_match %}
+    <p class="mt-2 text-sm text-muted">TasteDive is unavailable. These picks share genres with {{ result.genre_match }}.</p>
+  {% endif %}
 
   {# Without JavaScript, all results remain visible in their original IMDb order. #}
   <div hidden data-result-controls class="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -42,5 +47,8 @@
     {% endfor %}
   </div>
 
-  <p class="mt-6 text-sm text-muted">Recommendations from TasteDive · Ratings and details from OMDb</p>
+  <p class="mt-6 text-sm text-muted">
+    {% if result.genre_match %}Curated picks matched by genre{% else %}Recommendations from TasteDive{% endif %}
+    · Ratings and details from OMDb
+  </p>
 </div>
