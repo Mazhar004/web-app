@@ -18,7 +18,7 @@ Server-rendered Django templates, styled with a hand-built [Tailwind CSS v4](htt
 | App | What it does | URL | Category |
 | --- | --- | --- | --- |
 | **WebLocate** | Resolve a domain or IP address to its server's real-world location, ISP, organization, and local time. | [`/weblocate/`](https://prince004.pythonanywhere.com/weblocate/) | Network |
-| **Similar** | Discover movies and TV series similar to ones you love, ranked by IMDb rating and popularity. | [`/similar/`](https://prince004.pythonanywhere.com/similar/) | Entertainment |
+| **Similar** | Discover movies and TV series ranked by similarity to a title you love. | [`/similar/`](https://prince004.pythonanywhere.com/similar/) | Entertainment |
 
 Each app degrades gracefully: if its upstream API credentials are absent, it renders a friendly "service not configured" state instead of erroring — so the platform runs end-to-end straight after cloning, even with no API keys.
 
@@ -210,13 +210,15 @@ WebLocate requires the IP service URL and key. An unavailable reverse geocoder l
 | Variable | Notes |
 | --- | --- |
 | `SIMILAR_TASTE_API_URL` | `https://tastedive.com/api/similar` |
-| `SIMILAR_TASTE_API_KEY` | [Request access from TasteDive](https://tastedive.com/account/api_access). |
+| `SIMILAR_TASTE_API_KEY` | Optional. [Request access from TasteDive](https://tastedive.com/account/api_access). |
 | `SIMILAR_OMDB_API_URL` | `https://www.omdbapi.com/` |
 | `SIMILAR_OMDB_API_KEY` | [Request an OMDb key](https://www.omdbapi.com/apikey.aspx). |
 
-Similar requires all four values. It requests movies and shows from TasteDive, then loads details for up to eight titles from OMDb. By default, each batch runs in parallel. The page keeps successful matches when some responses fail. Each batch waits up to `HTTP_TIMEOUT` seconds, capped at 10 seconds.
+Similar requires the OMDb URL and key. When configured, TasteDive provides ranked lists for movies and series. Similar interleaves the two lists, verifies titles with OMDb and shows up to eight results. Visitors can change the default **Most similar** order to sort by IMDb rating, vote count or year.
 
-If TasteDive fails and returns no usable titles, Similar looks up the searched title in OMDb and selects up to six movies and series from a [curated catalog](apps/similar/catalog.py). It checks the shared genres against OMDb, labels the results as genre matches and ranks them by IMDb rating. Successful empty TasteDive responses still show “No matches found.” After an HTTP 403, each worker waits three minutes before trying TasteDive again. The worker caches successful catalog details for one hour. No additional API key is needed.
+If TasteDive is unconfigured or fails without returning titles, Similar uses [Wikipedia’s MoreLikeThis search](https://www.mediawiki.org/wiki/Help:CirrusSearch#Morelike). It resolves the searched title through OMDb, locates the English Wikipedia article by IMDb ID and finds related film and television articles. The [ranking code](apps/similar/related.py) combines article relevance, shared topics, genre overlap, format, writers, directors and cast. The page shows a reason for each match. Titles with limited article coverage or ambiguous IMDb links may have fewer results or none.
+
+Wikipedia needs no additional key. A cold Wikipedia search uses up to ten OMDb requests, including the original title. Each worker caches successful title details and complete candidate lists for one hour. A TasteDive HTTP 403 pauses retries for three minutes. A successful empty TasteDive response shows “No matches found.”
 
 Keep keys in your local `.env` or runtime environment. Restart Django after changing credentials. When using Compose, recreate the web container to reload its environment.
 

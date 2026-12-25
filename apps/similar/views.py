@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
+from hashlib import sha256
+from itertools import zip_longest
 from time import monotonic
 from urllib.parse import urlsplit
 
@@ -17,7 +19,7 @@ from django.core.cache import cache
 from django.shortcuts import render
 from django.views import View
 
-from . import catalog
+from . import related
 
 _PER_TYPE = 4
 _BLOCKED = "similar:tastedive:forbidden"
@@ -41,7 +43,8 @@ class RecommendResult:
     items: list[dict] = field(default_factory=list)
     error: str | None = None
     configured: bool = True
-    genre_match: str = ""
+    matched_title: str = ""
+    source: str = "TasteDive"
 
     @property
     def ok(self) -> bool:
@@ -53,7 +56,7 @@ def _text(value) -> str:
 
 
 def _configured() -> bool:
-    required = ("TASTE_API_URL", "TASTE_API_KEY", "OMDB_API_URL", "OMDB_API_KEY")
+    required = ("OMDB_API_URL", "OMDB_API_KEY")
     return all(_text(settings.SIMILAR.get(key)) for key in required)
 
 
@@ -83,9 +86,13 @@ def _fetch(
     return data
 
 
-def _batch(fetch, jobs):
+def _batch(fetch, jobs, *, deadline=None):
     """Return successful results and any error in the same batch."""
     budget = min(settings.HTTP_TIMEOUT, 10)
+    if deadline is not None:
+        budget = min(budget, deadline - monotonic())
+        if budget <= 0:
+            return [], requests.Timeout()
     results = []
     if _POOL is None or not settings.SIMILAR_USE_THREADS:
         # On threadless hosts each call shares the remaining batch budget.
@@ -177,15 +184,14 @@ def _detail(
     link: str,
     kind: str | None,
     *,
-    year: int | None = None,
+    imdb_id: str = "",
     timeout: float | None = None,
 ) -> dict | None:
     c = settings.SIMILAR
-    params = {"t": title, "r": "json", "apikey": c["OMDB_API_KEY"]}
+    params = {"r": "json", "apikey": c["OMDB_API_KEY"]}
+    params.update({"i": imdb_id} if imdb_id else {"t": title})
     if kind:
         params["type"] = kind
-    if year:
-        params["y"] = year
     x = _fetch(c["OMDB_API_URL"], params, timeout=timeout)
     if x.get("Response") == "False":
         if _text(x.get("Error")).casefold().rstrip("!.") in {"movie not found", "series not found"}:
@@ -197,7 +203,7 @@ def _detail(
         or x.get("Type") not in ("movie", "series")
     ):
         raise ValueError("Invalid OMDb title")
-    if kind and x["Type"] != kind:
+    if (kind and x["Type"] != kind) or (imdb_id and imdb_id != x.get("imdbID")):
         return None
 
     ratings = x.get("Ratings")
@@ -218,6 +224,9 @@ def _detail(
     genres = _text(x.get("Genre")).split(",")
     return {
         "title": _text(x["Title"]),
+        "imdb_id": _text(x.get("imdbID")),
+        "creators": ", ".join(_text(x.get(k)) for k in ("Director", "Writer")),
+        "actors": _text(x.get("Actors")),
         "year": _text(x.get("Year")) or "—",
         "genres": [g.strip() for g in genres[:4] if g.strip() not in ("", "N/A")],
         "poster": _web_url(x.get("Poster")) or None,
@@ -232,74 +241,67 @@ def _detail(
     }
 
 
-def _ranked(items: list[dict]) -> list[dict]:
-    def sort_key(d):
-        try:
-            return (float(d["imdb_rating"]), float(d["imdb_votes_10k"]))
-        except (ValueError, TypeError):
-            return (0.0, 0.0)
-
-    return sorted(items, key=sort_key, reverse=True)
-
-
-def _catalog_detail(
-    title: str, kind: str, year: int, *, timeout: float | None = None
-) -> dict | None:
-    # Only catalog entries are cached. Never put a visitor's query or API key in the cache.
-    key = f"similar:pick:{kind}:{year}:{title.replace(' ', '_')}"
+def _by_id(imdb_id: str, *, timeout=None) -> dict | None:
+    key = f"similar:omdb:{imdb_id}"
     item = cache.get(key)
     if item is None:
-        item = _detail(title, "", kind, year=year, timeout=timeout)
+        item = _detail("", "", None, imdb_id=imdb_id, timeout=timeout)
         if item:
             cache.set(key, item, timeout=3600)
     return item
 
 
-def _genre_matches(name: str) -> RecommendResult:
-    # Resolve the user's title independently of the catalog, allowing both movies and TV.
-    seed = _detail(name, "", None, timeout=min(settings.HTTP_TIMEOUT, 5))
-    if not seed:
-        return RecommendResult(query=name)
-    picks = catalog.matches(seed["title"], seed["type"], seed["genres"])
-    items, error = _batch(_catalog_detail, picks)
-    # Check the actual OMDb genres in case a title or its metadata has changed.
-    genres = set(seed["genres"])
-    items = [
-        item
-        for item in items
-        if item["title"].casefold() != seed["title"].casefold()
-        and genres.intersection(item["genres"])
-    ]
-    if not items and error:
+def _article_matches(name: str, deadline: float) -> RecommendResult:
+    result = RecommendResult(query=name, source="Wikipedia")
+    # Use a bounded cache key even for long or non-ASCII searches.
+    key = "similar:seed:" + sha256(name.casefold().encode()).hexdigest()
+    seed = cache.get(key)
+    if seed is None:
+        seed = _detail(name, "", None, timeout=min(settings.HTTP_TIMEOUT, 5))
+        if not seed:
+            return result
+        cache.set(key, seed, timeout=3600)
+    result.matched_title = seed["title"]
+    picks = related.candidates(seed, min(deadline - 3, monotonic() + 10))
+    if not picks:
+        return result
+    items, error = _batch(_by_id, [(p.imdb_id,) for p in picks], deadline=deadline)
+    result.items = related.rank(seed, items, picks)
+    if error and not result.items:
         raise error
-    return RecommendResult(query=name, items=_ranked(items), genre_match=seed["title"])
+    return result
 
 
 def recommend(name: str) -> RecommendResult:
-    if cache.get(_BLOCKED):
-        return _genre_matches(name)
+    deadline = monotonic() + 24
+    if not all(
+        _text(settings.SIMILAR.get(k)) for k in ("TASTE_API_URL", "TASTE_API_KEY")
+    ) or cache.get(_BLOCKED):
+        return _article_matches(name, deadline)
 
     groups, title_error = _batch(_similar_titles, [(name, "movie"), (name, "show")])
     if not groups and title_error:
-        # Back off after a host-level rejection. Retry other failures on the next search.
-        if (
-            isinstance(title_error, requests.HTTPError)
-            and title_error.response is not None
-            and title_error.response.status_code == 403
-        ):
+        response = getattr(title_error, "response", None)
+        if response is not None and response.status_code == 403:
             cache.set(_BLOCKED, True, timeout=180)
-        return _genre_matches(name)
+        return _article_matches(name, deadline)
 
+    # TasteDive provides separate ranked movie and TV lists. Preserve the position
+    # in each list, including when a detail request finishes out of order.
     unique = {}
-    for group in groups:
-        for title, link, kind in group:
-            unique.setdefault((title.casefold(), kind), (title, link, kind))
-    items, detail_error = _batch(_detail, unique.values())
-    # Keep any usable recommendations even if other provider requests failed.
+    for pair in zip_longest(*groups):
+        for candidate in pair:
+            if candidate and candidate[0].casefold() != name.casefold():
+                unique.setdefault((candidate[0].casefold(), candidate[2]), candidate)
+    items, detail_error = _batch(_detail, unique.values(), deadline=deadline)
     error = detail_error or title_error
     if not items and error:
         raise error
-    return RecommendResult(query=name, items=_ranked(items))
+    seen = {}
+    for item in items:
+        if item["title"].casefold() != name.casefold():
+            seen.setdefault(item["imdb_id"] or (item["title"].casefold(), item["type"]), item)
+    return RecommendResult(query=name, items=list(seen.values()))
 
 
 class IndexView(View):
