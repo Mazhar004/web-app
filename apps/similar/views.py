@@ -251,18 +251,41 @@ def _by_id(imdb_id: str, *, timeout=None) -> dict | None:
     return item
 
 
-def _article_matches(name: str, deadline: float) -> RecommendResult:
-    result = RecommendResult(query=name, source="Wikipedia")
+def _seed(name: str, deadline: float) -> dict | None:
     # Use a bounded cache key even for long or non-ASCII searches.
     key = "similar:seed:" + sha256(name.casefold().encode()).hexdigest()
     seed = cache.get(key)
     if seed is None:
-        seed = _detail(name, "", None, timeout=min(settings.HTTP_TIMEOUT, 5))
-        if not seed:
-            return result
-        cache.set(key, seed, timeout=3600)
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            raise requests.Timeout()
+        seed = _detail(name, "", None, timeout=min(settings.HTTP_TIMEOUT, 5, remaining))
+        if seed:
+            cache.set(key, seed, timeout=3600)
+    return seed
+
+
+def _article_matches(name: str, deadline: float) -> RecommendResult:
+    result = RecommendResult(query=name, source="Wikipedia")
+    # Retry a transient connection or gateway error once, within the original
+    # budget. Never retry access denials, rate limits or a provider's Retry-After.
+    for attempt in range(2):
+        try:
+            seed = _seed(name, deadline)
+            if not seed:
+                return result
+            picks = related.candidates(seed, min(deadline - 3, monotonic() + 10))
+            break
+        except requests.RequestException as exc:
+            transient = isinstance(exc, (requests.ConnectionError, requests.Timeout))
+            if exc.response is not None:
+                transient = (
+                    exc.response.status_code in {502, 503, 504}
+                    and "Retry-After" not in exc.response.headers
+                )
+            if attempt or not transient or deadline - monotonic() < 8:
+                raise
     result.matched_title = seed["title"]
-    picks = related.candidates(seed, min(deadline - 3, monotonic() + 10))
     if not picks:
         return result
     items, error = _batch(_by_id, [(p.imdb_id,) for p in picks], deadline=deadline)
@@ -301,7 +324,21 @@ def recommend(name: str) -> RecommendResult:
     for item in items:
         if item["title"].casefold() != name.casefold():
             seen.setdefault(item["imdb_id"] or (item["title"].casefold(), item["type"]), item)
-    return RecommendResult(query=name, items=list(seen.values()))
+    result = RecommendResult(query=name, items=list(seen.values()))
+    if not result.items:
+        return result
+    try:
+        seed = _seed(name, deadline)
+    except (requests.RequestException, ValueError):
+        # The provider's own order remains usable if the original title lookup fails.
+        return result
+    if not seed:
+        return result
+    result.matched_title = seed["title"]
+    result.items = related.rank(seed, result.items)
+    if not result.items and deadline - monotonic() >= 8:
+        return _article_matches(name, deadline)
+    return result
 
 
 class IndexView(View):

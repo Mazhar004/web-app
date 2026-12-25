@@ -25,6 +25,15 @@ class Candidate:
     rank: int
     topics: tuple[str, ...]
 
+    @property
+    def source_work(self):
+        # A named literary source is stronger evidence than a broad subject category.
+        for topic in self.topics:
+            source = topic.removeprefix("Works based on ")
+            if source != topic and source[:1].isupper():
+                return source
+        return ""
+
 
 def _records(page, key):
     rows = page.get(key)
@@ -116,7 +125,8 @@ def _search(session, article, kind, deadline):
                 if c.get("title") in topics
             )
             picks.append(Candidate(ids.pop(), kind, rank, shared))
-    return sorted(picks, key=lambda p: (-min(len(p.topics), 2), p.rank))
+    # A shared subject can promote an article a few places, never a whole page.
+    return sorted(picks, key=lambda p: (not p.source_work, p.rank - 4 * min(len(p.topics), 2)))
 
 
 def candidates(seed, deadline):
@@ -161,36 +171,53 @@ def _names(values):
     return {s.strip() for s in values.split(",") if s.strip() not in ("", "N/A")}
 
 
-def rank(seed, items, picks):
-    """Combine search rank, shared topics and OMDb metadata. Never use ratings or votes."""
-    by_id = {p.imdb_id: p for p in picks}
+def rank(seed, items, picks=None):
+    """Check provider relevance against the original work's OMDb metadata."""
+    by_id = {p.imdb_id: p for p in picks or []}
+    positions = {"movie": 0, "series": 0}
     ranked = []
     for item in items:
-        pick = by_id.get(item["imdb_id"])
-        if not pick or item["type"] != pick.kind or item["imdb_id"] == seed["imdb_id"]:
+        kind = item["type"]
+        if seed["imdb_id"] and item["imdb_id"] == seed["imdb_id"]:
             continue
+        if picks is None:
+            # TasteDive returns a separate ranked list for each format.
+            positions[kind] += 1
+            pick = Candidate(item["imdb_id"], kind, positions[kind], ())
+        else:
+            pick = by_id.get(item["imdb_id"])
+            if not pick or kind != pick.kind:
+                continue
         shared = set(seed["genres"]) & set(item["genres"])
         genre_overlap = len(shared) / max(1, len(set(seed["genres"]) | set(item["genres"])))
         creators = _names(seed["creators"]) & _names(item["creators"])
         actors = _names(seed["actors"]) & _names(item["actors"])
         same_type = item["type"] == seed["type"]
-        if not (shared or pick.topics or (creators and actors)):
-            continue
-        # A lone broad genre among many is weak evidence for a recommendation.
-        if genre_overlap < 1 / 3 and not (pick.topics or creators or actors):
-            continue
-        if not same_type and not (creators or actors or pick.topics or len(shared) >= 2):
+        # A single broad genre or incidental topic is common across unrelated works.
+        # Allow a top article with multiple shared themes even if genre labels differ.
+        strong_genres = len(shared) >= 2
+        strong_themes = len(pick.topics) >= 2 and pick.rank <= 6
+        shared_credits = bool(creators and (shared or actors))
+        if not (
+            pick.source_work
+            or shared_credits
+            or (same_type and (strong_genres or strong_themes))
+            or (strong_genres and (actors or strong_themes))
+            or (same_type and shared and actors and pick.rank <= 3)
+        ):
             continue
 
-        # Diminishing weight for lower positions in each medium's article search.
+        # Diminishing weight for lower positions in each provider's search.
         score = 3 / (pick.rank + 2) + 0.35 * same_type
         score += 1.6 * genre_overlap
-        score += 0.65 * min(2, len(pick.topics))
+        score += 0.35 * min(2, len(pick.topics)) + 1.2 * bool(pick.source_work)
         score += 0.6 * bool(creators) + 0.35 * min(2, len(actors))
-        if pick.topics:
-            item["reason"] = f"Shared theme · {min(pick.topics, key=len)}"
+        if pick.source_work:
+            item["reason"] = f"Same source material · {pick.source_work}"
         elif creators:
             item["reason"] = f"Shared writer or director · {min(creators)}"
+        elif strong_themes:
+            item["reason"] = f"Shared theme · {min(pick.topics, key=len)}"
         elif actors:
             item["reason"] = f"Shared cast · {min(actors)}"
         elif shared:
