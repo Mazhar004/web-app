@@ -214,7 +214,9 @@ WebLocate requires the IP service URL and key. An unavailable reverse geocoder l
 | `SIMILAR_OMDB_API_URL` | `https://www.omdbapi.com/` |
 | `SIMILAR_OMDB_API_KEY` | [Request an OMDb key](https://www.omdbapi.com/apikey.aspx). |
 
-Similar requires all four values. Each search requests movies and shows from TasteDive, then loads details for up to eight titles from OMDb. By default, each batch runs in parallel. The page keeps successful matches when some responses fail. Each batch waits up to `HTTP_TIMEOUT` seconds, capped at 10 seconds.
+Similar requires all four values. It requests movies and shows from TasteDive, then loads details for up to eight titles from OMDb. By default, each batch runs in parallel. The page keeps successful matches when some responses fail. Each batch waits up to `HTTP_TIMEOUT` seconds, capped at 10 seconds.
+
+If TasteDive fails and returns no usable titles, Similar looks up the searched title in OMDb and selects up to six movies and series from a [curated catalog](apps/similar/catalog.py). It checks the shared genres against OMDb, labels the results as genre matches and ranks them by IMDb rating. Successful empty TasteDive responses still show “No matches found.” After an HTTP 403, each worker waits three minutes before trying TasteDive again. The worker caches successful catalog details for one hour. No additional API key is needed.
 
 Keep keys in your local `.env` or runtime environment. Restart Django after changing credentials. When using Compose, recreate the web container to reload its environment.
 

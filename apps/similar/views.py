@@ -13,10 +13,14 @@ from urllib.parse import urlsplit
 
 import requests
 from django.conf import settings
+from django.core.cache import cache
 from django.shortcuts import render
 from django.views import View
 
+from . import catalog
+
 _PER_TYPE = 4
+_BLOCKED = "similar:tastedive:forbidden"
 # Identify this client to TasteDive. Generic Requests defaults can receive a
 # Cloudflare HTML block page instead of the API's JSON response.
 _TASTE_HEADERS = {
@@ -37,6 +41,7 @@ class RecommendResult:
     items: list[dict] = field(default_factory=list)
     error: str | None = None
     configured: bool = True
+    genre_match: str = ""
 
     @property
     def ok(self) -> bool:
@@ -99,8 +104,7 @@ def _batch(fetch, jobs):
         return results, error
 
     futures = [_POOL.submit(fetch, *args) for args in jobs]
-    # Requests timeouts apply to individual socket operations. Cap each of the
-    # two batches as well so the view finishes before the 30s worker timeout.
+    # Also cap batch time so slow providers do not tie up the request worker.
     _, pending = wait(futures, timeout=budget)
     for future in pending:
         future.cancel()
@@ -168,9 +172,20 @@ def _count(value: str) -> int | None:
     return int(digits) if digits.isdecimal() and len(digits) <= 15 else None
 
 
-def _detail(title: str, link: str, kind: str, *, timeout: float | None = None) -> dict | None:
+def _detail(
+    title: str,
+    link: str,
+    kind: str | None,
+    *,
+    year: int | None = None,
+    timeout: float | None = None,
+) -> dict | None:
     c = settings.SIMILAR
-    params = {"t": title, "type": kind, "r": "json", "apikey": c["OMDB_API_KEY"]}
+    params = {"t": title, "r": "json", "apikey": c["OMDB_API_KEY"]}
+    if kind:
+        params["type"] = kind
+    if year:
+        params["y"] = year
     x = _fetch(c["OMDB_API_URL"], params, timeout=timeout)
     if x.get("Response") == "False":
         if _text(x.get("Error")).casefold().rstrip("!.") in {"movie not found", "series not found"}:
@@ -182,7 +197,7 @@ def _detail(title: str, link: str, kind: str, *, timeout: float | None = None) -
         or x.get("Type") not in ("movie", "series")
     ):
         raise ValueError("Invalid OMDb title")
-    if x["Type"] != kind:
+    if kind and x["Type"] != kind:
         return None
 
     ratings = x.get("Ratings")
@@ -202,7 +217,7 @@ def _detail(title: str, link: str, kind: str, *, timeout: float | None = None) -
     seasons = _text(x.get("totalSeasons"))
     genres = _text(x.get("Genre")).split(",")
     return {
-        "title": title,
+        "title": _text(x["Title"]),
         "year": _text(x.get("Year")) or "—",
         "genres": [g.strip() for g in genres[:4] if g.strip() not in ("", "N/A")],
         "poster": _web_url(x.get("Poster")) or None,
@@ -217,19 +232,7 @@ def _detail(title: str, link: str, kind: str, *, timeout: float | None = None) -
     }
 
 
-def recommend(name: str) -> list[dict]:
-    groups, title_error = _batch(_similar_titles, [(name, "movie"), (name, "show")])
-    unique = {}
-    for group in groups:
-        for title, link, kind in group:
-            unique.setdefault((title.casefold(), kind), (title, link, kind))
-    items, detail_error = _batch(_detail, unique.values())
-    # Preserve usable recommendations during partial outages. Only show the
-    # empty state when both services completed without errors.
-    error = detail_error or title_error
-    if not items and error:
-        raise error
-
+def _ranked(items: list[dict]) -> list[dict]:
     def sort_key(d):
         try:
             return (float(d["imdb_rating"]), float(d["imdb_votes_10k"]))
@@ -237,6 +240,66 @@ def recommend(name: str) -> list[dict]:
             return (0.0, 0.0)
 
     return sorted(items, key=sort_key, reverse=True)
+
+
+def _catalog_detail(
+    title: str, kind: str, year: int, *, timeout: float | None = None
+) -> dict | None:
+    # Only catalog entries are cached. Never put a visitor's query or API key in the cache.
+    key = f"similar:pick:{kind}:{year}:{title.replace(' ', '_')}"
+    item = cache.get(key)
+    if item is None:
+        item = _detail(title, "", kind, year=year, timeout=timeout)
+        if item:
+            cache.set(key, item, timeout=3600)
+    return item
+
+
+def _genre_matches(name: str) -> RecommendResult:
+    # Resolve the user's title independently of the catalog, allowing both movies and TV.
+    seed = _detail(name, "", None, timeout=min(settings.HTTP_TIMEOUT, 5))
+    if not seed:
+        return RecommendResult(query=name)
+    picks = catalog.matches(seed["title"], seed["type"], seed["genres"])
+    items, error = _batch(_catalog_detail, picks)
+    # Check the actual OMDb genres in case a title or its metadata has changed.
+    genres = set(seed["genres"])
+    items = [
+        item
+        for item in items
+        if item["title"].casefold() != seed["title"].casefold()
+        and genres.intersection(item["genres"])
+    ]
+    if not items and error:
+        raise error
+    return RecommendResult(query=name, items=_ranked(items), genre_match=seed["title"])
+
+
+def recommend(name: str) -> RecommendResult:
+    if cache.get(_BLOCKED):
+        return _genre_matches(name)
+
+    groups, title_error = _batch(_similar_titles, [(name, "movie"), (name, "show")])
+    if not groups and title_error:
+        # Back off after a host-level rejection. Retry other failures on the next search.
+        if (
+            isinstance(title_error, requests.HTTPError)
+            and title_error.response is not None
+            and title_error.response.status_code == 403
+        ):
+            cache.set(_BLOCKED, True, timeout=180)
+        return _genre_matches(name)
+
+    unique = {}
+    for group in groups:
+        for title, link, kind in group:
+            unique.setdefault((title.casefold(), kind), (title, link, kind))
+    items, detail_error = _batch(_detail, unique.values())
+    # Keep any usable recommendations even if other provider requests failed.
+    error = detail_error or title_error
+    if not items and error:
+        raise error
+    return RecommendResult(query=name, items=_ranked(items))
 
 
 class IndexView(View):
@@ -255,7 +318,7 @@ class IndexView(View):
                 try:
                     # Empty results are a successful "no matches" outcome, not an
                     # error — leave error=None so the template's empty state renders.
-                    result = RecommendResult(query=query, items=recommend(query))
+                    result = recommend(query)
                 except ValueError:
                     result = RecommendResult(
                         query=query, error="Received an unexpected response from the service."
