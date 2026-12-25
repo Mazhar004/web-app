@@ -1,0 +1,61 @@
+{% load static %}
+<section class="tool-hero {% if result %}has-query{% endif %}">
+  <div class="tool-intro">
+    <h1 class="font-bold">{% if location %}WebLocate{% else %}Similar{% endif %}</h1>
+    {% if not result %}
+      <p class="text-muted">
+        {% if location %}Find a server’s approximate location, network provider and local time.
+        {% else %}Start with a movie or TV show you love. Discover what to watch next, ranked by IMDb rating.{% endif %}
+      </p>
+    {% endif %}
+  </div>
+
+  {% if not result %}
+    <div class="tool-art" aria-hidden="true">
+      <img src="{% if location %}{% static 'img/network-globe.webp' %}{% else %}{% static 'img/film-slate.webp' %}{% endif %}"
+           alt="" width="1024" height="1024" fetchpriority="high">
+    </div>
+  {% endif %}
+
+  {% if configured %}
+    <form method="post" role="search" data-lookup id="{% if location %}weblocate-search{% else %}similar-search{% endif %}"
+          data-progress="{% if location %}Locating server…{% else %}Finding movies and shows…{% endif %}">
+      {% csrf_token %}
+      <label for="{{ field_id }}" class="mb-2 block font-semibold text-[.94rem]">
+        {% if location %}Website or IP address{% else %}Movie or TV series title{% endif %}
+      </label>
+      <div class="query-box">
+        {% include "components/icon.html" with name="search" class="size-5 shrink-0 text-muted" %}
+        <input id="{{ field_id }}" name="search" type="search" autocomplete="off" required
+               {% if location %}inputmode="url" autocapitalize="off" spellcheck="false"{% endif %}
+               placeholder="{% if location %}google.com or 8.8.8.8{% else %}Inception or Breaking Bad{% endif %}"
+               value="{{ result.query|default:'' }}" aria-keyshortcuts="/ Control+k Meta+k">
+        <button class="btn btn-primary" type="submit">
+          <span>{% if location %}Locate{% else %}Find similar{% endif %}</span>
+          {% include "components/icon.html" with name="arrow-right" class="size-5" %}
+        </button>
+      </div>
+      <div class="search-hint">
+        {% if location %}
+          <button type="button" data-example="my" class="text-accent font-semibold cursor-pointer inline-flex items-center gap-1.5 hover:underline">
+            {% include "components/icon.html" with name="compass" class="size-4" %}Use my IP
+          </button>
+        {% endif %}
+        {% if result %}
+          <a href="{{ current_path }}" class="ml-auto hover:underline inline-flex items-center gap-1.5">
+            {% include "components/icon.html" with name="x" class="size-4" %}Clear search
+          </a>
+        {% endif %}
+      </div>
+    </form>
+  {% endif %}
+</section>
+
+<div role="status" aria-atomic="true" class="sr-only" data-search-status></div>
+<div data-loading hidden aria-hidden="true" class="py-5">
+  <div class="text-muted font-semibold mb-5">{% if location %}Locating server…{% else %}Finding movies and shows…{% endif %}</div>
+  <div class="skeleton h-7 w-52"></div>
+  <div class="grid sm:grid-cols-2 gap-5 mt-5">
+    <div class="skeleton h-48"></div><div class="skeleton h-48"></div>
+  </div>
+</div>

@@ -59,7 +59,7 @@ coverage.xml
 *.log
 local_settings.py
 db.sqlite3
-db.sqlite3-journal
+db.sqlite3-*
 
 # Flask stuff:
 instance/
@@ -103,6 +103,8 @@ celerybeat.pid
 
 # Environments
 .env
+.env.*
+!.env.example
 .venv
 env/
 venv/
@@ -130,3 +132,23 @@ dmypy.json
 
 #vscode
 .idea/
+.vscode/
+
+# Ruflo / agent tooling artifacts (not part of the web app)
+ruvector.db
+ruvector.db-*
+.ruflo/
+.claude-flow/
+.swarm/
+*.rvf
+*.rvf.lock
+
+# Local editor / preview tooling
+.claude/
+.DS_Store
+
+# Node / Tailwind build
+node_modules/
+assets/dist/
+/staticfiles/
+*.tsbuildinfo

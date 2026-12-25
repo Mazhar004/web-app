@@ -1,0 +1,83 @@
+<article class="similar-card card flex min-w-0 flex-col overflow-hidden wrap-anywhere"
+         aria-labelledby="similar-title-{{ card_id }}" data-type="{{ item.type }}"
+         data-rating="{{ item.imdb_rating }}" data-votes="{{ item.imdb_votes|default:'0'|cut:',' }}"
+         data-year="{{ item.year|slice:':4' }}">
+  <div class="grid flex-1 grid-cols-[min(34%,8.75rem)_minmax(0,1fr)] items-start gap-3 p-3 sm:gap-4 sm:p-4">
+    <div class="similar-poster relative grid aspect-[2/3] w-full place-items-center overflow-hidden rounded-lg bg-surface-2 text-muted">
+      <span class="grid justify-items-center gap-2 text-center text-xs" data-no-poster{% if item.poster %} hidden{% endif %}>
+        {% include "components/icon.html" with name="film" class="size-7" %}
+        No poster
+      </span>
+      {% if item.poster %}
+        <img src="{{ item.poster }}" alt="Poster for {{ item.title }}" width="300" height="450"
+             loading="lazy" decoding="async" class="absolute inset-0 size-full bg-surface-2 object-cover">
+      {% endif %}
+    </div>
+
+    <div class="flex min-w-0 flex-col gap-3 self-stretch">
+      <div class="flex flex-wrap items-center gap-2 font-mono text-xs text-muted">
+        <span class="badge badge-muted">{% if item.type == "series" %}Series{% else %}Movie{% endif %}</span>
+        {% if item.year and item.year != "—" and item.year != "N/A" %}{{ item.year }}{% endif %}
+      </div>
+      <div>
+        <h3 id="similar-title-{{ card_id }}" class="font-display text-xl font-bold leading-tight text-text lg:text-2xl">
+          {{ item.title }}
+        </h3>
+        {% if item.genres %}
+          <p class="mt-1.5 text-sm leading-snug text-muted">{{ item.genres|join:" · " }}</p>
+        {% endif %}
+      </div>
+      <div class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span class="inline-flex items-center gap-1 font-mono text-sm font-bold text-text">
+          {% if item.imdb_rating and item.imdb_rating != "N/A" %}
+            {% include "components/icon.html" with name="star" class="size-4 fill-current text-accent" %}
+            <span class="sr-only">IMDb rating</span>
+            {{ item.imdb_rating }}<span class="text-xs font-normal text-muted">/10</span>
+          {% else %}
+            Unrated
+          {% endif %}
+        </span>
+        {% if item.imdb_votes %}
+          <span class="text-xs text-muted">{{ item.imdb_votes }} IMDb vote{{ item.imdb_votes|cut:","|pluralize }}</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  {% if item.rotten_tomatoes or item.box_office_m != None or item.total_seasons or item.link %}
+    <div class="flex flex-wrap items-center gap-3 border-t border-border px-3 py-3 sm:px-4">
+      {% if item.rotten_tomatoes or item.box_office_m != None or item.total_seasons %}
+        <dl class="flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted">
+          {% if item.rotten_tomatoes %}
+            <div>
+              <dt>Rotten Tomatoes</dt>
+              <dd class="mt-1 font-mono text-sm font-semibold text-text">{{ item.rotten_tomatoes }}</dd>
+            </div>
+          {% endif %}
+          {% if item.type == "series" and item.total_seasons %}
+            <div>
+              <dt>Seasons</dt>
+              <dd class="mt-1 font-mono text-sm font-semibold text-text">{{ item.total_seasons }}</dd>
+            </div>
+          {% endif %}
+          {% if item.box_office_m != None %}
+            <div>
+              <dt>Box office</dt>
+              <dd class="mt-1 font-mono text-sm font-semibold text-text">
+                {% if item.box_office_m %}${{ item.box_office_m }}M{% else %}&lt; $0.1M{% endif %}
+              </dd>
+            </div>
+          {% endif %}
+        </dl>
+      {% endif %}
+      {% if item.link %}
+        <a href="{{ item.link }}" target="_blank" rel="noopener noreferrer"
+           class="btn btn-soft btn-sm ml-auto min-h-11"
+           aria-label="Watch trailer for {{ item.title }} (opens in a new tab)">
+          Watch trailer
+          {% include "components/icon.html" with name="external" class="size-4" %}
+        </a>
+      {% endif %}
+    </div>
+  {% endif %}
+</article>

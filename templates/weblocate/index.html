@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+
+{% block title %}WebLocate · IP and domain lookup · {{ platform_name }}{% endblock %}
+{% block meta_description %}Look up a domain or IP address to find its approximate location, network and local time.{% endblock %}
+
+{% block content %}
+<div class="container-app tool-page">
+  {% include "components/tool.html" with location=True field_id="weblocate-input" %}
+
+  <section data-output aria-label="Location lookup">
+    {% if result or not configured %}
+      {% include "weblocate/_result.html" %}
+    {% else %}
+      <h2 class="section-title">Try a lookup</h2>
+      <div class="examples">
+        {% include "components/example.html" with title="google.com" subtitle="Search engine" icon="globe" %}
+        {% include "components/example.html" with title="github.com" subtitle="Developer platform" icon="github" %}
+        {% include "components/example.html" with title="wikipedia.org" subtitle="Online encyclopedia" icon="globe" %}
+        {% include "components/example.html" with title="1.1.1.1" subtitle="Cloudflare DNS" icon="server" %}
+      </div>
+      <p class="mt-5 text-sm text-muted">IP locations are estimates. A domain can point to different servers depending on your network.</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

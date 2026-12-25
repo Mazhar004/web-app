@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}{{ platform_name }} · Small apps. Sharp craft.{% endblock %}
+
+{% block content %}
+<div class="container-app">
+  <section class="cover">
+    <div>
+      <h1 class="cover-title reveal">Small apps.<br><span class="text-accent">Sharp craft.</span></h1>
+      <p class="cover-sub reveal delay-1">A collection of web tools, each built for one task.</p>
+    </div>
+    <div class="cover-art" aria-hidden="true">
+      <img src="{% static 'img/app-stack.webp' %}" alt="" width="1248" height="832" fetchpriority="high">
+    </div>
+  </section>
+
+  <section class="directory" data-directory aria-label="App directory">
+    <div class="directory-toolbar">
+      <div class="categories" role="group" aria-label="Filter by category">
+        <button type="button" data-filter="" aria-pressed="true">All apps<span class="counter">{{ subapps|length }}</span></button>
+        {% for cat in categories %}
+          <button type="button" data-filter="{{ cat }}" aria-pressed="false">{{ cat }}</button>
+        {% endfor %}
+      </div>
+      <div class="directory-search">
+        {% include "components/icon.html" with name="search" class="size-[18px] shrink-0" %}
+        <label for="app-filter" class="sr-only">Filter apps</label>
+        <input id="app-filter" type="search" aria-keyshortcuts="/ Control+k Meta+k" placeholder="Search apps" autocomplete="off">
+        <span aria-hidden="true" class="shortcut"><kbd data-modifier>Ctrl</kbd><kbd>K</kbd></span>
+      </div>
+    </div>
+
+    <p class="sr-only" role="status" id="app-count"></p>
+    <div id="app-grid" class="directory-grid">
+      {% for app in subapps %}
+        <a href="{% url app.url_name %}" class="app-panel panel-{{ app.slug }} group"
+           data-name="{{ app.name }} {{ app.tagline }} {{ app.description }} {{ app.category }} {{ app.tags|join:' ' }}"
+           data-category="{{ app.category }}">
+          <h2>{{ app.name }}</h2>
+          <p>{{ app.description }}</p>
+          <span class="open-link">Open app {% include "components/icon.html" with name="arrow-up-right" class="size-[18px]" %}</span>
+          <div class="panel-art" aria-hidden="true">
+            {% if app.slug == 'weblocate' %}
+              <img src="{% static 'img/network-globe.webp' %}" alt="" width="1024" height="1024">
+            {% elif app.slug == 'similar' %}
+              <img src="{% static 'img/film-slate.webp' %}" alt="" width="1024" height="1024">
+            {% else %}
+              {% include "components/icon.html" with name=app.icon class="w-full h-full" %}
+            {% endif %}
+          </div>
+        </a>
+      {% endfor %}
+    </div>
+
+    <div id="app-empty" class="state" hidden>
+      {% include "components/icon.html" with name="search" class="size-7 text-accent" %}
+      <h2 class="text-2xl font-bold">No apps found</h2>
+      <p class="text-muted">Try another search or include all categories.</p>
+      <button type="button" class="btn btn-primary btn-sm" data-reset>Clear filters</button>
+    </div>
+  </section>
+</div>
+{% endblock %}
+{% block extra_js %}<script src="{% static 'js/directory.js' %}" defer></script>{% endblock %}

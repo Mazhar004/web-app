@@ -1,0 +1,215 @@
+name: CI and PythonAnywhere
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  tests:
+    name: Django tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - name: Install the locked dependencies and build CSS
+        run: |
+          python -m pip install --upgrade pip==26.3.1
+          python -m pip install -r requirements-dev.txt
+          python -m pip check
+          npm ci --ignore-scripts
+          npm run build:css
+      - name: Check Django and migrations
+        run: |
+          python -W error manage.py check
+          python -W error manage.py makemigrations --dry-run --check
+          python -W error manage.py migrate --noinput
+      - name: Test parallel and PythonAnywhere sequential searches
+        run: |
+          SIMILAR_USE_THREADS=True python -m pytest -W error
+          SIMILAR_USE_THREADS=False python -m pytest -W error
+
+  checks:
+    name: Security, quality and release package
+    outputs:
+      sha256: ${{ steps.package.outputs.sha256 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check workflows and scan the checked-out source for secrets
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+          docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f dir /repo --redact=100 --no-banner
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26"
+          package-manager-cache: false
+      - name: Audit npm, check JavaScript and build the stylesheet
+        run: |
+          npm ci --ignore-scripts
+          npm audit --audit-level=low
+          npm audit --package-lock-only --audit-level=low
+          for file in assets/js/*.js; do node --check "$file"; done
+          npm run build:css
+      - name: Audit Python and all locked releases
+        run: |
+          python -m pip install --upgrade pip==26.3.1
+          python -m pip install -r requirements-dev.txt
+          python -m pip check
+          python -m pip freeze --all > "$RUNNER_TEMP/installed.txt"
+          python -m pip install pip-audit==2.10.1 bandit==1.9.4
+          pip-audit --strict --no-deps --disable-pip -r "$RUNNER_TEMP/installed.txt"
+          python deploy/audit_dependencies.py
+      - name: Lint, format and scan Python
+        run: |
+          ruff check .
+          ruff format --check .
+          bandit -r apps config deploy -x '*/tests.py'
+      - name: Build and verify a production release without deployment credentials
+        id: package
+        run: |
+          export DJANGO_ENV=prod ALLOWED_HOSTS=localhost SIMILAR_USE_THREADS=False
+          SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
+          export SECRET_KEY
+          python manage.py check --deploy --fail-level WARNING
+          python manage.py collectstatic --noinput --verbosity 0
+          python -m pip install --only-binary=:all: --no-compile --no-deps --target "$RUNNER_TEMP/vendor" -r requirements.txt
+          python deploy/package_release.py "$RUNNER_TEMP/vendor" "$RUNNER_TEMP/site.zip"
+          export HOME="$RUNNER_TEMP/preflight"
+          root="$HOME/web-app-deploy"
+          mkdir -p "$root/blue"
+          cp "$RUNNER_TEMP/site.zip" "$root/blue/site.zip"
+          printf 'SECRET_KEY=%s\n' "$SECRET_KEY" > "$root/blue/.env"
+          unset SECRET_KEY
+          digest="$(sha256sum "$RUNNER_TEMP/site.zip" | cut -d ' ' -f 1)"
+          printf '{"slot":"blue","revision":"%s","sha256":"%s","domain":"localhost"}' "$GITHUB_SHA" "$digest" > "$root/active.json"
+          python -I -S deploy/pythonanywhere_wsgi.py
+          echo "sha256=$digest" >> "$GITHUB_OUTPUT"
+      - name: Save the verified master release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-${{ github.sha }}
+          path: ${{ runner.temp }}/site.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
+
+  docker:
+    name: Docker production checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build, check and start the production image
+        run: |
+          docker build --pull -t web-app:ci .
+          SECRET_KEY="$(openssl rand -hex 48)"
+          export SECRET_KEY ALLOWED_HOSTS=localhost,127.0.0.1
+          docker run --rm -e SECRET_KEY -e ALLOWED_HOSTS --entrypoint python web-app:ci manage.py check --deploy --fail-level WARNING
+          docker run --rm --entrypoint python web-app:ci -m pip freeze --all > "$RUNNER_TEMP/runtime.txt"
+          pipx run --spec pip-audit==2.10.1 pip-audit --strict --no-deps --disable-pip -r "$RUNNER_TEMP/runtime.txt"
+          docker run -d --name site -p 127.0.0.1:8000:8000 -e SECRET_KEY -e ALLOWED_HOSTS -e SECURE_SSL_REDIRECT=False web-app:ci
+          trap 'docker rm -f site >/dev/null' EXIT
+          for path in / /weblocate/ /similar/ /admin/login/; do
+            curl --fail --silent --show-error --retry 10 --retry-all-errors --retry-delay 2 --max-time 15 "http://127.0.0.1:8000$path" -o /dev/null
+          done
+          docker exec site python manage.py migrate --check
+
+  merged:
+    name: Confirm master came from a merged PR
+    needs: [tests, checks, docker]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      approved: ${{ steps.gate.outputs.approved }}
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Require a merged PR and the latest master commit
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          merges="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merged_at != null and .base.ref == "master") | .merge_commit_sha')"
+          head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq .object.sha)"
+          if [[ "$head" == "$GITHUB_SHA" ]] && grep -Fxq "$GITHUB_SHA" <<< "$merges"; then
+            echo 'approved=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping a direct push or a superseded commit." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  deploy:
+    name: Publish merged master to PythonAnywhere
+    needs: [checks, merged]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && needs.merged.outputs.approved == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: production
+    concurrency:
+      group: pythonanywhere-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site-${{ github.sha }}
+          path: ${{ runner.temp }}/verified
+      - name: Verify the download and install the deployment client
+        env:
+          SITE_SHA256: ${{ needs.checks.outputs.sha256 }}
+        run: |
+          printf '%s  %s\n' "$SITE_SHA256" "$RUNNER_TEMP/verified/site.zip" | sha256sum --check --strict
+          python -m pip install --only-binary=:all: -r requirements.txt
+      - name: Confirm the release is still current after waiting for production
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/master" --jq .object.sha)"
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "::error::A newer commit is on master. Refusing to publish a stale build."
+            exit 1
+          fi
+      - name: Upload, reload and verify the live revision
+        env:
+          PA_USERNAME: ${{ vars.PA_USERNAME }}
+          PA_DOMAIN: ${{ vars.PA_DOMAIN }}
+          PA_API_TOKEN: ${{ secrets.PA_API_TOKEN }}
+          PA_APP_ENV: ${{ secrets.PA_APP_ENV }}
+        run: python -I deploy/publish.py "$RUNNER_TEMP/verified/site.zip"

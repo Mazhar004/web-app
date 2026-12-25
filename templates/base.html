@@ -1,0 +1,67 @@
+{% load static %}<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="{% block meta_description %}{{ platform_tagline }}{% endblock %}">
+  <title>{% block title %}{{ platform_name }}{% endblock %}</title>
+  <script>
+    try {
+      if (localStorage.getItem("theme") === "dark") document.documentElement.dataset.theme = "dark";
+    } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{% static 'dist/app.css' %}">
+  <link rel="icon" href="{% static 'img/mark.svg' %}" type="image/svg+xml">
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="min-h-dvh flex flex-col">
+  <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-3 btn btn-primary">Skip to content</a>
+
+  <header class="mast">
+    <nav class="container-app site-nav" aria-label="Primary">
+      <a href="{% url 'core:home' %}" aria-label="{{ platform_name }} home" class="wordmark">
+        <img src="{% static 'img/mark.svg' %}" alt="" width="36" height="36">
+        {{ platform_name }}
+      </a>
+      <div class="nav-links">
+        <a href="{% url 'core:home' %}" {% if current_path == "/" %}aria-current="page"{% endif %}>Home</a>
+        {% for app in nav_subapps %}
+          <a href="{% url app.url_name %}" {% if app.slug in current_path %}aria-current="page"{% endif %}>{{ app.name }}</a>
+        {% endfor %}
+      </div>
+      <div class="nav-actions">
+        <a href="https://github.com/Mazhar004" target="_blank" rel="noopener" aria-label="GitHub profile" class="nav-git">
+          {% include "components/icon.html" with name="github" class="size-5" %}
+          <span class="hidden lg:inline">GitHub</span>
+          {% include "components/icon.html" with name="arrow-up-right" class="hidden lg:block size-4" %}
+        </a>
+        <button type="button" data-theme-toggle aria-label="Toggle theme">
+          <span class="dark:hidden">{% include "components/icon.html" with name="moon" class="size-5" %}</span>
+          <span class="hidden dark:inline">{% include "components/icon.html" with name="sun" class="size-5" %}</span>
+        </button>
+      </div>
+    </nav>
+  </header>
+
+  <main id="main" tabindex="-1" class="flex-1">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="container-app">
+    <div class="site-footer">
+      <div class="flex items-center gap-3">
+        <img src="{% static 'img/prince.jpg' %}" alt="" width="34" height="34" class="rounded-full size-[34px] object-cover">
+        <p>Built by <a class="font-bold text-text" href="https://github.com/Mazhar004" target="_blank" rel="noopener">Mazhar</a> <span class="ml-2 text-faint">© {% now "Y" %}</span></p>
+      </div>
+      <a class="inline-flex gap-1.5 items-center" href="https://mazharhossain.com/" target="_blank" rel="noopener">Portfolio {% include "components/icon.html" with name="arrow-up-right" class="size-4" %}</a>
+    </div>
+  </footer>
+  <script src="{% static 'js/theme.js' %}" defer></script>
+  <script src="{% static 'js/interactions.js' %}" defer></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

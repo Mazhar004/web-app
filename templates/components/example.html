@@ -1,0 +1,10 @@
+<button type="button" data-example="{{ title }}" class="example group">
+  <span class="example-icon">
+    {% include "components/icon.html" with name=icon class="size-5" %}
+  </span>
+  <span>
+    <span class="font-display font-bold text-lg tracking-tight">{{ title }}</span>
+    <span class="block text-sm text-muted">{{ subtitle }}</span>
+  </span>
+  {% include "components/icon.html" with name="arrow-up-right" class="size-5 ml-auto text-muted group-hover:text-accent" %}
+</button>

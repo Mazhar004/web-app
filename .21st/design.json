@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "project": {
+    "name": "web-app-platform",
+    "productType": "App directory",
+    "stack": [
+      "django",
+      "tailwind-v4"
+    ]
+  },
+  "sources": {
+    "tokens": [
+      "assets/css/app.css"
+    ],
+    "components": [
+      "templates/components",
+      "templates/core",
+      "templates/similar",
+      "templates/weblocate"
+    ],
+    "assets": [
+      "assets"
+    ],
+    "instructions": [
+      "DESIGN.md",
+      "PRODUCT.md"
+    ]
+  },
+  "design": {
+    "colorMode": "light and dark",
+    "colors": {
+      "brand": "#3b608f",
+      "ink": "#181b21",
+      "background": "#eef0f3",
+      "accent": "#d8e2ee"
+    },
+    "typography": {
+      "display": "Bricolage Grotesque",
+      "body": "Geist",
+      "mono": "Geist Mono"
+    },
+    "spacing": {},
+    "radius": {},
+    "shadows": {},
+    "motion": {},
+    "density": "comfortable"
+  },
+  "components": {
+    "installed": [],
+    "preferredPrimitives": [],
+    "patterns": []
+  },
+  "constraints": {
+    "must": [],
+    "avoid": []
+  },
+  "decisions": [
+    "Remove decorative numbering from category labels, headings, and recommendation cards.",
+    "Use Higgsfield for the app illustrations and 21st.dev for components and colors."
+  ],
+  "evidence": [
+    {
+      "fact": "project.instructions",
+      "source": "DESIGN.md"
+    },
+    {
+      "fact": "project.instructions",
+      "source": "PRODUCT.md"
+    },
+    {
+      "fact": "project.stack:tailwind-v4",
+      "source": "package.json"
+    }
+  ],
+  "generatedAt": "2026-12-24T17:45:39.017Z"
+}
