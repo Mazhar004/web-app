@@ -23,7 +23,9 @@ Create a [GitHub environment](https://github.com/Mazhar004/web-app/settings/envi
 | Variable | `PA_USERNAME` | PythonAnywhere username, e.g. `prince004` |
 | Variable | `PA_DOMAIN` | Optional US hostname, defaults to `prince004.pythonanywhere.com` for this username. For an EU account set `prince004.eu.pythonanywhere.com`. Omit the scheme and trailing slash. |
 
-For **PA_APP_ENV**, start from the following lines. Fill every empty value in GitHub's secret editor. Use a strong, stable production Django key. To generate one locally, run `python -c "import secrets; print(secrets.token_urlsafe(64))"`. Each provider needs its original key and URL. Keep the hosting token out of this secret.
+For **PA_APP_ENV**, start from the following lines. Fill in the keys in GitHub's secret editor. Use a strong, stable production Django key. To generate one locally, run `python -c "import secrets; print(secrets.token_urlsafe(64))"`. Keep the hosting token out of this secret.
+
+Similar requires the OMDb URL and key. You can leave `SIMILAR_TASTE_API_KEY` blank to use [Wikipedia similarity search with OMDb](../README.md#similar-movie--tv-recommendations) on the free plan. If TasteDive is configured but returns HTTP 403, this happens automatically. Wikipedia needs no key or new GitHub secret.
 
 ```dotenv
 SECRET_KEY=

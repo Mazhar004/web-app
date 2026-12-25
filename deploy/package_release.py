@@ -14,6 +14,9 @@ def add_tree(archive, folder, prefix, extensions=None):
         if not path.is_file() or "__pycache__" in path.parts:
             continue
         name = prefix / path.relative_to(folder)
+        # App tests contain offline fixtures and have no role in the deployed app.
+        if prefix == Path("apps") and path.name == "tests.py":
+            continue
         # Requests needs certifi's public trust store for provider HTTPS calls.
         unexpected_pem = path.suffix == ".pem" and name != Path("vendor/certifi/cacert.pem")
         if (

@@ -1,19 +1,14 @@
 <div data-similar-results>
   <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
     <h2 class="font-display text-2xl sm:text-3xl font-bold leading-tight text-text wrap-anywhere md:text-4xl">
-      {% if result.genre_match %}Genre matches for{% else %}Similar to{% endif %}
-      <span class="text-accent">{{ result.genre_match|default:result.query }}</span>
+      Similar to <span class="text-accent">{{ result.matched_title|default:result.query }}</span>
     </h2>
     <p class="font-mono text-xs sm:text-sm text-muted" role="status" aria-atomic="true" data-result-count>
       {{ result.items|length }} title{{ result.items|length|pluralize }}
     </p>
   </div>
 
-  {% if result.genre_match %}
-    <p class="mt-2 text-sm text-muted">TasteDive is unavailable. These picks share genres with {{ result.genre_match }}.</p>
-  {% endif %}
-
-  {# Without JavaScript, all results remain visible in their original IMDb order. #}
+  {# Without JavaScript, results stay in the server's similarity order. #}
   <div hidden data-result-controls class="mt-4 flex flex-wrap items-center justify-between gap-3">
     <div class="similar-filters w-full sm:w-auto"
          role="group" aria-label="Filter by type">
@@ -34,6 +29,7 @@
       <label for="similar-sort" class="shrink-0 text-sm font-medium text-muted">Sort by</label>
       <select id="similar-sort" class="similar-sort input min-w-0 cursor-pointer text-sm sm:w-auto"
               aria-controls="similar-list">
+        <option value="similarity">Most similar</option>
         <option value="rating">Highest rated</option>
         <option value="votes">Most votes</option>
         <option value="year">Newest</option>
@@ -48,7 +44,13 @@
   </div>
 
   <p class="mt-6 text-sm text-muted">
-    {% if result.genre_match %}Curated picks matched by genre{% else %}Recommendations from TasteDive{% endif %}
-    · Ratings and details from OMDb
+    {% if result.source == "Wikipedia" %}
+      Matches use <a class="text-accent underline" href="https://www.mediawiki.org/wiki/Help:CirrusSearch#Morelike"
+                     target="_blank" rel="noopener noreferrer">related Wikipedia articles</a>
+      and compare genres and credits from OMDb.
+    {% else %}
+      Recommendations from TasteDive.
+    {% endif %}
+    Ratings and details from OMDb.
   </p>
 </div>

@@ -26,6 +26,9 @@
         {% if item.genres %}
           <p class="mt-1.5 text-sm leading-snug text-muted">{{ item.genres|join:" · " }}</p>
         {% endif %}
+        {% if item.reason %}
+          <p class="mt-2 text-sm leading-snug">{{ item.reason }}</p>
+        {% endif %}
       </div>
       <div class="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1">
         <span class="inline-flex items-center gap-1 font-mono text-sm font-bold text-text">

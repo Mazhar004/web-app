@@ -2,7 +2,7 @@
 {% load static %}
 
 {% block title %}Similar · Movie and TV recommendations · {{ platform_name }}{% endblock %}
-{% block meta_description %}Get movie and TV recommendations based on a title you love. Compare IMDb ratings, release dates and trailers.{% endblock %}
+{% block meta_description %}Find movies and TV series ranked by similarity to a title you love. Compare genres, IMDb ratings and release dates.{% endblock %}
 
 {% block content %}
 <div class="container-app tool-page">
@@ -24,9 +24,9 @@
           <h2 class="text-2xl font-bold">We couldn’t load recommendations</h2>
           <p class="text-muted">{{ result.error }}</p>
           <button type="button" class="btn btn-primary" data-example="{{ result.query }}">Try again</button>
-        {% elif result.genre_match %}
-          <h2 class="text-2xl font-bold">No genre matches found</h2>
-          <p class="text-muted">TasteDive is unavailable and our collection has no genre matches for “{{ result.genre_match }}”.</p>
+        {% elif result.matched_title %}
+          <h2 class="text-2xl font-bold">No recommendations found</h2>
+          <p class="text-muted">We found “{{ result.matched_title }}” but couldn’t find related titles.</p>
           <a class="btn btn-soft" href="#search">Try another title</a>
         {% else %}
           <h2 class="text-2xl font-bold">No matches found</h2>
@@ -35,14 +35,9 @@
         {% endif %}
       </div>
     {% else %}
-      <h2 class="section-title">Try a title</h2>
-      <div class="examples">
-        {% include "components/example.html" with title="Inception" subtitle="Movie · Sci-fi" icon="film" %}
-        {% include "components/example.html" with title="Breaking Bad" subtitle="Series · Crime" icon="tv" %}
-        {% include "components/example.html" with title="The Dark Knight" subtitle="Movie · Action" icon="film" %}
-        {% include "components/example.html" with title="Stranger Things" subtitle="Series · Mystery" icon="tv" %}
-        {% include "components/example.html" with title="Parasite" subtitle="Movie · Thriller" icon="film" %}
-        {% include "components/example.html" with title="Interstellar" subtitle="Movie · Sci-fi" icon="film" %}
+      <div class="flex items-start gap-3 border-t border-border pt-5 text-muted">
+        {% include "components/icon.html" with name="info" class="mt-0.5 size-5 shrink-0 text-accent" %}
+        <p>Search for one full title at a time. For a TV show, use the series name and leave out the season or episode.</p>
       </div>
     {% endif %}
   </section>

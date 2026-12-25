@@ -5,7 +5,7 @@
     {% if not result %}
       <p class="text-muted">
         {% if location %}Find a server’s approximate location, network provider and local time.
-        {% else %}Start with a movie or TV show you love. Discover what to watch next, ranked by IMDb rating.{% endif %}
+        {% else %}Start with a movie or TV show you love. Find what to watch next, with the closest matches first.{% endif %}
       </p>
     {% endif %}
   </div>
@@ -28,7 +28,7 @@
         {% include "components/icon.html" with name="search" class="size-5 shrink-0 text-muted" %}
         <input id="{{ field_id }}" name="search" type="search" autocomplete="off" required
                {% if location %}inputmode="url" autocapitalize="off" spellcheck="false"{% endif %}
-               placeholder="{% if location %}google.com or 8.8.8.8{% else %}Inception or Breaking Bad{% endif %}"
+               placeholder="{% if location %}google.com or 8.8.8.8{% else %}Enter a title{% endif %}"
                value="{{ result.query|default:'' }}" aria-keyshortcuts="/ Control+k Meta+k">
         <button class="btn btn-primary" type="submit">
           <span>{% if location %}Locate{% else %}Find similar{% endif %}</span>

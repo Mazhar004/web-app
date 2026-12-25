@@ -38,6 +38,10 @@
   }
 
   function sortCards() {
+    if (sort.value === "similarity") {
+      list.append(...cards);
+      return;
+    }
     // Use the original order for ties. Missing years and ratings go last.
     const value = (card) => Number(card.dataset[sort.value]) || 0;
     const sorted = cards.slice().sort((a, b) => value(b) - value(a));
@@ -56,6 +60,6 @@
   }
 
   sort.addEventListener("change", sortCards);
-  if (sort.value !== "rating") sortCards();
+  if (sort.value !== "similarity") sortCards();
   controls.hidden = false;
 })();

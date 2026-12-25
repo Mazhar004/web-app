@@ -4,6 +4,7 @@
 # Python virtualenv & bytecode
 .venv
 **/__pycache__
+apps/**/tests.py
 **/*.py[cod]
 **/*$py.class
 
